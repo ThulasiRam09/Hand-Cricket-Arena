@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background: radial-gradient(circle at 50% 0%, #163828 0%, #0a1c13 50%, #050d09 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+}
+
+.font-scoreboard {
+  font-family: 'Rajdhani', sans-serif;
+  letter-spacing: 0.05em;
+}
+
+.font-display {
+  font-family: 'Teko', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #08140e;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e4a36;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #10b981;
+}
+
+/* Glass panel effect */
+.glass-panel {
+  background: rgba(19, 44, 32, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(35, 82, 61, 0.5);
+}
+
+.glass-panel-glow {
+  background: rgba(19, 44, 32, 0.85);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  box-shadow: 0 0 25px rgba(16, 185, 129, 0.12);
+}
