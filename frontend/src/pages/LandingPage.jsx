@@ -4,11 +4,14 @@ import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
 import { Swords, Bot, Users, Trophy, ShieldCheck, Flame, ChevronRight, Zap, Star } from 'lucide-react';
+import AuthChoiceModal from '../components/AuthChoiceModal';
 
 export default function LandingPage() {
-  const { isAuthenticated, continueAsGuest } = useAuth();
+  const { isAuthenticated, isGuest } = useAuth();
   const navigate = useNavigate();
   const [topPlayers, setTopPlayers] = useState([]);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [targetMode, setTargetMode] = useState('COMPUTER');
 
   useEffect(() => {
     async function fetchStats() {
@@ -24,22 +27,44 @@ export default function LandingPage() {
 
   const handleQuickPlayComputer = () => {
     sound.playClick();
-    if (!isAuthenticated) {
-      continueAsGuest('Cricket Champ');
+    if (!isAuthenticated && !isGuest) {
+      setTargetMode('COMPUTER');
+      setAuthModalOpen(true);
+      return;
     }
     navigate('/setup?mode=COMPUTER');
   };
 
   const handleQuickPlayFriend = () => {
     sound.playClick();
-    if (!isAuthenticated) {
-      continueAsGuest('Cricket Host');
+    if (!isAuthenticated && !isGuest) {
+      setTargetMode('MULTIPLAYER');
+      setAuthModalOpen(true);
+      return;
     }
     navigate('/setup?mode=MULTIPLAYER');
   };
 
+  const handleFormatSelect = (format) => {
+    sound.playClick();
+    if (!isAuthenticated && !isGuest) {
+      setTargetMode('COMPUTER');
+      setAuthModalOpen(true);
+      return;
+    }
+    navigate(`/setup?mode=COMPUTER&format=${format}`);
+  };
+
   return (
     <div className="space-y-16 pb-20">
+      {/* Auth Choice Modal (Asks login/signup or play as guest before entering game) */}
+      <AuthChoiceModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        targetMode={targetMode}
+        onProceed={() => navigate(`/setup?mode=${targetMode}`)}
+      />
+
       {/* Hero Section */}
       <section className="relative pt-12 sm:pt-20 text-center overflow-hidden">
         {/* Atmospheric Glow Effects */}
@@ -68,7 +93,7 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
             <button
               onClick={handleQuickPlayComputer}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-600 text-white shadow-xl shadow-blue-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group border border-blue-500/40"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-600 text-white shadow-xl shadow-blue-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group border border-blue-500/40 cursor-pointer"
             >
               <Bot className="w-5 h-5 text-sky-300 group-hover:rotate-12 transition-transform" />
               <span>Play vs Computer</span>
@@ -76,7 +101,7 @@ export default function LandingPage() {
 
             <button
               onClick={handleQuickPlayFriend}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-xl shadow-orange-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-xl shadow-orange-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group cursor-pointer"
             >
               <Users className="w-5 h-5 text-orange-900 group-hover:scale-110 transition-transform" />
               <span>Play with Friend</span>
@@ -119,14 +144,13 @@ export default function LandingPage() {
                 </span>
               ))}
             </div>
-            <Link
-              to="/setup?format=OVERS"
-              onClick={() => sound.playClick()}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-sky-400 hover:text-sky-300 transition"
+            <button
+              onClick={() => handleFormatSelect('OVERS')}
+              className="inline-flex items-center space-x-1.5 text-sm font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer"
             >
               <span>Configure Overs Match</span>
               <ChevronRight className="w-4 h-4" />
-            </Link>
+            </button>
           </div>
 
           {/* Wickets Mode Card */}
@@ -147,14 +171,13 @@ export default function LandingPage() {
                 </span>
               ))}
             </div>
-            <Link
-              to="/setup?format=WICKETS"
-              onClick={() => sound.playClick()}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-orange-400 hover:text-orange-300 transition"
+            <button
+              onClick={() => handleFormatSelect('WICKETS')}
+              className="inline-flex items-center space-x-1.5 text-sm font-bold text-orange-400 hover:text-orange-300 transition cursor-pointer"
             >
               <span>Configure Wickets Match</span>
               <ChevronRight className="w-4 h-4" />
-            </Link>
+            </button>
           </div>
         </div>
       </section>

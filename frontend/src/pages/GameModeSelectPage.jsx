@@ -1,22 +1,37 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
 import { Bot, Users, ArrowRight, AlertCircle, Zap } from 'lucide-react';
+import AuthChoiceModal from '../components/AuthChoiceModal';
 
 export default function GameModeSelectPage() {
+  const { isAuthenticated, isGuest } = useAuth();
   const navigate = useNavigate();
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState('');
   const [joining, setJoining] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [targetAction, setTargetAction] = useState('COMPUTER'); // 'COMPUTER' | 'CREATE_ROOM' | 'JOIN_ROOM'
 
   const handleSelectComputer = () => {
     sound.playClick();
+    if (!isAuthenticated && !isGuest) {
+      setTargetAction('COMPUTER');
+      setAuthModalOpen(true);
+      return;
+    }
     navigate('/setup?mode=COMPUTER');
   };
 
   const handleCreateRoom = () => {
     sound.playClick();
+    if (!isAuthenticated && !isGuest) {
+      setTargetAction('CREATE_ROOM');
+      setAuthModalOpen(true);
+      return;
+    }
     navigate('/setup?mode=MULTIPLAYER');
   };
 
@@ -28,6 +43,12 @@ export default function GameModeSelectPage() {
     const cleanCode = joinCode.trim().toUpperCase();
     if (!cleanCode) {
       setJoinError('Please enter a room code.');
+      return;
+    }
+
+    if (!isAuthenticated && !isGuest) {
+      setTargetAction('JOIN_ROOM');
+      setAuthModalOpen(true);
       return;
     }
 
@@ -43,11 +64,29 @@ export default function GameModeSelectPage() {
     }
   };
 
+  const handleAuthModalProceed = () => {
+    if (targetAction === 'COMPUTER') {
+      navigate('/setup?mode=COMPUTER');
+    } else if (targetAction === 'CREATE_ROOM') {
+      navigate('/setup?mode=MULTIPLAYER');
+    } else if (targetAction === 'JOIN_ROOM' && joinCode.trim()) {
+      navigate(`/room/${joinCode.trim().toUpperCase()}`);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 sm:py-16">
+      {/* Auth Gate Modal */}
+      <AuthChoiceModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        targetMode={targetAction === 'COMPUTER' ? 'COMPUTER' : 'MULTIPLAYER'}
+        onProceed={handleAuthModalProceed}
+      />
+
       <div className="text-center mb-10">
         <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-950/70 border border-blue-800/50 text-sky-400 text-[11px] font-bold uppercase tracking-widest mb-3">
-          <Zap className="w-3 h-3 text-orange-400" />
+          <Zap className="w-3.5 h-3.5 text-orange-400" />
           <span>Game Mode</span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
@@ -97,7 +136,7 @@ export default function GameModeSelectPage() {
 
             <button
               onClick={handleCreateRoom}
-              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/60 transition-all hover:scale-[1.01] active:scale-95 mb-5"
+              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/60 transition-all hover:scale-[1.01] active:scale-95 mb-5 cursor-pointer"
             >
               Host New Match Room
             </button>
@@ -119,7 +158,7 @@ export default function GameModeSelectPage() {
                 <button
                   type="submit"
                   disabled={joining}
-                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-blue-700/80 hover:bg-blue-600 border border-blue-600/60 text-white transition disabled:opacity-60"
+                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-blue-700/80 hover:bg-blue-600 border border-blue-600/60 text-white transition disabled:opacity-60 cursor-pointer"
                 >
                   {joining ? 'Joining...' : 'Join'}
                 </button>

@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
 import TossModal from '../components/TossModal';
+import AuthChoiceModal from '../components/AuthChoiceModal';
 import { Swords, Clock, Target, Play, ShieldAlert, Bot, Users, Zap } from 'lucide-react';
 
 export default function MatchSetupPage() {
+  const { isAuthenticated, isGuest } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -20,11 +23,16 @@ export default function MatchSetupPage() {
   const [customWickets, setCustomWickets] = useState('');
   const [tossOption, setTossOption] = useState('TOSS'); // 'TOSS', 'BAT', 'BOWL'
   const [isTossOpen, setIsTossOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleStartFlow = () => {
     sound.playClick();
+    if (!isAuthenticated && !isGuest) {
+      setAuthModalOpen(true);
+      return;
+    }
     if (tossOption === 'TOSS' && mode === 'COMPUTER') {
       setIsTossOpen(true);
     } else {
@@ -277,6 +285,20 @@ export default function MatchSetupPage() {
           <span>{loading ? 'Creating Match...' : mode === 'COMPUTER' ? 'Start Match vs Computer' : 'Create Room & Invite Friend'}</span>
         </button>
       </div>
+
+      <AuthChoiceModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        targetMode={mode}
+        onProceed={() => {
+          setAuthModalOpen(false);
+          if (tossOption === 'TOSS' && mode === 'COMPUTER') {
+            setIsTossOpen(true);
+          } else {
+            proceedCreateMatch(tossOption === 'BAT');
+          }
+        }}
+      />
 
       <TossModal
         isOpen={isTossOpen}
