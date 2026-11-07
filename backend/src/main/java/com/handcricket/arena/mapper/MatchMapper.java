@@ -4,6 +4,7 @@ import com.handcricket.arena.dto.*;
 import com.handcricket.arena.entity.*;
 import com.handcricket.arena.game.CricketNotationHelper;
 import com.handcricket.arena.game.FormatType;
+import com.handcricket.arena.game.MatchResultType;
 import com.handcricket.arena.game.MatchStatus;
 import org.springframework.stereotype.Component;
 
@@ -83,10 +84,20 @@ public class MatchMapper {
                 .map(this::toInningsDto)
                 .toList();
 
-        String winnerName = match.getWinner() != null ? match.getWinner().getUsername() : null;
+        String winnerName = null;
+        if (match.getPlayers() != null) {
+            winnerName = match.getPlayers().stream()
+                    .filter(p -> p.getResult() == MatchResultType.WON)
+                    .map(MatchPlayer::getPlayerName)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (winnerName == null && match.getWinner() != null) {
+            winnerName = match.getWinner().getUsername();
+        }
         if (winnerName == null && match.getStatus() == MatchStatus.COMPLETED && match.getResultSummary() != null) {
             if (match.getResultSummary().toLowerCase().contains("computer")) {
-                winnerName = "Computer";
+                winnerName = "Computer AI";
             }
         }
 
@@ -172,7 +183,22 @@ public class MatchMapper {
                 .map(this::toInningsDto)
                 .toList();
 
-        String winnerName = match.getWinner() != null ? match.getWinner().getUsername() : null;
+        String winnerName = null;
+        if (match.getPlayers() != null) {
+            winnerName = match.getPlayers().stream()
+                    .filter(p -> p.getResult() == MatchResultType.WON)
+                    .map(MatchPlayer::getPlayerName)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (winnerName == null && match.getWinner() != null) {
+            winnerName = match.getWinner().getUsername();
+        }
+        if (winnerName == null && match.getStatus() == MatchStatus.COMPLETED && match.getResultSummary() != null) {
+            if (match.getResultSummary().toLowerCase().contains("computer")) {
+                winnerName = "Computer AI";
+            }
+        }
 
         return new ScorecardResponse(
                 match.getId(),

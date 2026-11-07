@@ -55,8 +55,27 @@ export default function MatchResultPage() {
     formatType,
     oversLimit,
     wicketsLimit,
+    players = [],
     innings = []
   } = scorecard || {};
+
+  // Find winning player from players list
+  const winningPlayer = players.find(p => p.result === 'WON');
+
+  // Parse winner directly from result summary if needed (e.g. "Computer AI won by 9 wickets!")
+  let parsedWinner = null;
+  if (resultSummary) {
+    if (resultSummary.includes(' won by ')) {
+      parsedWinner = resultSummary.split(' won by ')[0].trim();
+    } else if (resultSummary.includes(' won!')) {
+      parsedWinner = resultSummary.split(' won!')[0].trim();
+    } else if (resultSummary.includes(' won ')) {
+      parsedWinner = resultSummary.split(' won ')[0].trim();
+    }
+  }
+
+  const effectiveWinner = winnerName || winningPlayer?.playerName || parsedWinner;
+  const isTied = !effectiveWinner || resultSummary?.toLowerCase().includes('tied');
 
   const inn1 = innings.find(i => i.inningsNumber === 1);
   const inn2 = innings.find(i => i.inningsNumber === 2);
@@ -71,7 +90,7 @@ export default function MatchResultPage() {
 
         <div className="relative">
           <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-orange-500 via-amber-400 to-yellow-300 flex items-center justify-center text-4xl shadow-xl shadow-orange-950/80 mx-auto mb-4 animate-bounce-short">
-            🏆
+            {isTied ? '🤝' : '🏆'}
           </div>
 
           <div className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-1">
@@ -79,11 +98,13 @@ export default function MatchResultPage() {
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-display uppercase tracking-wide text-white font-bold mb-3">
-            {winnerName ? (
+            {!isTied && effectiveWinner ? (
               <span className="bg-gradient-to-r from-sky-300 via-blue-200 to-orange-400 bg-clip-text text-transparent">
-                {winnerName} Wins!
+                {effectiveWinner} Wins!
               </span>
-            ) : 'Match Tied!'}
+            ) : (
+              <span className="text-amber-300">Match Tied!</span>
+            )}
           </h1>
 
           <p className="text-base sm:text-lg text-slate-200 font-semibold max-w-xl mx-auto mb-8">
