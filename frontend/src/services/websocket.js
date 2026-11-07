@@ -1,6 +1,5 @@
 // WebSocket STOMP Client for Real-time Multiplayer Matches
 import { Client } from '@stomp/stompjs';
-import SockJS from 'sockjs-client';
 
 class GameSocketClient {
   constructor() {
@@ -18,18 +17,26 @@ class GameSocketClient {
     this.disconnect();
     this.currentRoom = roomCode;
 
-    const token = localStorage.getItem('hca_token');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('hca_token') : null;
     const connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
-    // Use relative endpoint so Vite proxy forwards /ws to backend, or direct hostname
-    const socketFactory = () => new SockJS('/ws');
+    // Support VITE_WS_URL for production deployment (e.g., wss://handcricket-arena-backend.onrender.com/ws)
+    let brokerURL;
+    const envWsUrl = import.meta.env.VITE_WS_URL;
+    if (envWsUrl) {
+      // Convert https:// to wss:// and http:// to ws://
+      brokerURL = envWsUrl.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+    } else {
+      // Dev mode: connect to same host
+      const loc = window.location;
+      const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+      brokerURL = `${protocol}//${loc.host}/ws`;
+    }
 
     this.client = new Client({
-      webSocketFactory: socketFactory,
+      brokerURL,
       connectHeaders,
-      debug: (str) => {
-        // console.debug('[STOMP]', str);
-      },
+      debug: () => {},
       reconnectDelay: 3000,
       heartbeatIncoming: 4000,
       heartbeatOutgoing: 4000,
@@ -52,7 +59,7 @@ class GameSocketClient {
         if (onConnectStatusChange) onConnectStatusChange(false);
       },
       onStompError: (frame) => {
-        console.error('STOMP protocol error:', frame.headers['message']);
+        console.warn('STOMP protocol error:', frame?.headers?.['message']);
       }
     });
 

@@ -1,9 +1,6 @@
 package com.handcricket.arena.controller;
 
-import com.handcricket.arena.dto.AuthResponse;
-import com.handcricket.arena.dto.LoginRequest;
-import com.handcricket.arena.dto.RegisterRequest;
-import com.handcricket.arena.dto.UserProfileDto;
+import com.handcricket.arena.dto.*;
 import com.handcricket.arena.security.UserPrincipal;
 import com.handcricket.arena.service.AuthService;
 import com.handcricket.arena.service.PlayerService;
@@ -34,6 +31,12 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authService.login(request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/social")
+    public ResponseEntity<AuthResponse> socialLogin(@Valid @RequestBody SocialLoginRequest request) {
+        AuthResponse response = authService.loginWithSocial(request);
         return ResponseEntity.ok(response);
     }
 

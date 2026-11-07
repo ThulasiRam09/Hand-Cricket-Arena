@@ -13,6 +13,14 @@ public record UserProfileDto(
         int matchesTied,
         double winPercentage,
         int highestScore,
-        int totalRuns
+        int totalRuns,
+        int ballsFaced,
+        double strikeRate,
+        int fifties,
+        int centuries,
+        int daddyHundreds,
+        int doubleCenturies,
+        int ducks,
+        boolean isMultiDeviceSynced
 ) {
 }

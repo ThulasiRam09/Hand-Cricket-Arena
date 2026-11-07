@@ -32,6 +32,24 @@ public class PlayerStatistics {
     @Column(name = "total_runs", nullable = false)
     private int totalRuns = 0;
 
+    @Column(name = "balls_faced", nullable = false)
+    private int ballsFaced = 0;
+
+    @Column(name = "fifties", nullable = false)
+    private int fifties = 0;
+
+    @Column(name = "centuries", nullable = false)
+    private int centuries = 0;
+
+    @Column(name = "daddy_hundreds", nullable = false)
+    private int daddyHundreds = 0; // 150+
+
+    @Column(name = "double_centuries", nullable = false)
+    private int doubleCenturies = 0; // 200+
+
+    @Column(name = "ducks", nullable = false)
+    private int ducks = 0; // dismissed with 0 runs
+
     public PlayerStatistics() {
     }
 
@@ -103,12 +121,69 @@ public class PlayerStatistics {
         this.totalRuns = totalRuns;
     }
 
+    public int getBallsFaced() {
+        return ballsFaced;
+    }
+
+    public void setBallsFaced(int ballsFaced) {
+        this.ballsFaced = ballsFaced;
+    }
+
+    public int getFifties() {
+        return fifties;
+    }
+
+    public void setFifties(int fifties) {
+        this.fifties = fifties;
+    }
+
+    public int getCenturies() {
+        return centuries;
+    }
+
+    public void setCenturies(int centuries) {
+        this.centuries = centuries;
+    }
+
+    public int getDaddyHundreds() {
+        return daddyHundreds;
+    }
+
+    public void setDaddyHundreds(int daddyHundreds) {
+        this.daddyHundreds = daddyHundreds;
+    }
+
+    public int getDoubleCenturies() {
+        return doubleCenturies;
+    }
+
+    public void setDoubleCenturies(int doubleCenturies) {
+        this.doubleCenturies = doubleCenturies;
+    }
+
+    public int getDucks() {
+        return ducks;
+    }
+
+    public void setDucks(int ducks) {
+        this.ducks = ducks;
+    }
+
     public double getWinPercentage() {
         if (matchesPlayed == 0) return 0.0;
         return Math.round(((double) matchesWon / matchesPlayed) * 1000.0) / 10.0;
     }
 
+    public double getStrikeRate() {
+        if (ballsFaced == 0) return 0.0;
+        return Math.round(((double) totalRuns / ballsFaced) * 1000.0) / 10.0;
+    }
+
     public void recordMatch(boolean won, boolean lost, boolean tied, int runsScored) {
+        recordMatch(won, lost, tied, runsScored, 0, 0);
+    }
+
+    public void recordMatch(boolean won, boolean lost, boolean tied, int runsScored, int wicketsLost, int balls) {
         this.matchesPlayed++;
         if (won) {
             this.matchesWon++;
@@ -117,9 +192,28 @@ public class PlayerStatistics {
         } else if (tied) {
             this.matchesTied++;
         }
+
         this.totalRuns += runsScored;
+        this.ballsFaced += balls;
+
         if (runsScored > this.highestScore) {
             this.highestScore = runsScored;
+        }
+
+        // Milestones
+        if (runsScored >= 200) {
+            this.doubleCenturies++;
+        } else if (runsScored >= 150) {
+            this.daddyHundreds++;
+        } else if (runsScored >= 100) {
+            this.centuries++;
+        } else if (runsScored >= 50) {
+            this.fifties++;
+        }
+
+        // Ducks: dismissed for 0
+        if (wicketsLost > 0 && runsScored == 0) {
+            this.ducks++;
         }
     }
 }

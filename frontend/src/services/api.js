@@ -1,6 +1,8 @@
 // REST API Client for HandCricket Arena
 
-const API_BASE = '/api';
+// In dev mode, Vite proxy sends /api → localhost:8080
+// In production (Vercel/Netlify), set VITE_API_URL to the backend URL (e.g., https://handcricket-arena-backend.onrender.com/api)
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 function getAuthHeader() {
   const token = localStorage.getItem('hca_token');
@@ -42,6 +44,7 @@ export const api = {
   // Authentication
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   login: (data) => request('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
+  socialLogin: (data) => request('/auth/social', { method: 'POST', body: JSON.stringify(data) }),
   getMe: () => request('/auth/me'),
 
   // Matches

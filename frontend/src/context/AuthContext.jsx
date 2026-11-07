@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { guestStorage } from '../services/guestStorage';
 
 const AuthContext = createContext(null);
 
@@ -14,14 +15,15 @@ export function AuthProvider({ children }) {
       if (token && !isGuest) {
         try {
           const profile = await api.getMe();
-          setUser(profile);
+          setUser({ ...profile, isMultiDeviceSynced: true });
         } catch (err) {
           console.warn('Session expired or invalid token');
           logout();
         }
       } else if (isGuest) {
         const guestName = localStorage.getItem('hca_guest_name') || 'Guest Player';
-        setUser({ username: guestName, isGuest: true });
+        const deviceId = guestStorage.getDeviceId();
+        setUser({ username: guestName, isGuest: true, deviceId, isMultiDeviceSynced: false });
       }
       setLoading(false);
     }
@@ -35,7 +37,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('hca_guest_name');
     setToken(res.token);
     setIsGuest(false);
-    setUser({ id: res.userId, username: res.username, email: res.email, role: res.role });
+    setUser({ id: res.userId, username: res.username, email: res.email, role: res.role, isMultiDeviceSynced: true });
     return res;
   };
 
@@ -46,7 +48,18 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('hca_guest_name');
     setToken(res.token);
     setIsGuest(false);
-    setUser({ id: res.userId, username: res.username, email: res.email, role: res.role });
+    setUser({ id: res.userId, username: res.username, email: res.email, role: res.role, isMultiDeviceSynced: true });
+    return res;
+  };
+
+  const loginWithSocial = async (provider, email, name) => {
+    const res = await api.socialLogin({ provider, email, name });
+    localStorage.setItem('hca_token', res.token);
+    localStorage.removeItem('hca_is_guest');
+    localStorage.removeItem('hca_guest_name');
+    setToken(res.token);
+    setIsGuest(false);
+    setUser({ id: res.userId, username: res.username, email: res.email, role: res.role, isMultiDeviceSynced: true });
     return res;
   };
 
@@ -54,9 +67,10 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('hca_token');
     localStorage.setItem('hca_is_guest', 'true');
     localStorage.setItem('hca_guest_name', name);
+    const deviceId = guestStorage.getDeviceId();
     setToken(null);
     setIsGuest(true);
-    setUser({ username: name, isGuest: true });
+    setUser({ username: name, isGuest: true, deviceId, isMultiDeviceSynced: false });
   };
 
   const logout = () => {
@@ -77,6 +91,7 @@ export function AuthProvider({ children }) {
       loading,
       login,
       register,
+      loginWithSocial,
       continueAsGuest,
       logout
     }}>

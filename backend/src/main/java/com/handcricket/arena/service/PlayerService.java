@@ -55,7 +55,15 @@ public class PlayerService {
                 stats.getMatchesTied(),
                 stats.getWinPercentage(),
                 stats.getHighestScore(),
-                stats.getTotalRuns()
+                stats.getTotalRuns(),
+                stats.getBallsFaced(),
+                stats.getStrikeRate(),
+                stats.getFifties(),
+                stats.getCenturies(),
+                stats.getDaddyHundreds(),
+                stats.getDoubleCenturies(),
+                stats.getDucks(),
+                true // Multi-device synced for registered users
         );
     }
 

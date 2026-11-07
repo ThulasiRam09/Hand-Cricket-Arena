@@ -38,8 +38,7 @@ class SoundEngine {
       const gain = this.ctx.createGain();
       const filter = this.ctx.createBiquadFilter();
 
-      // Deeper, punchier woody crack for boundaries
-      const baseFreq = runs >= 6 ? 550 : 420;
+      const baseFreq = runs >= 6 ? 550 : runs === 4 ? 480 : 420;
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(baseFreq, this.ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(110, this.ctx.currentTime + 0.12);
@@ -67,7 +66,6 @@ class SoundEngine {
     if (!this.ctx) return;
 
     try {
-      // Clattering timber strike
       const osc1 = this.ctx.createOscillator();
       const osc2 = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -96,13 +94,82 @@ class SoundEngine {
     }
   }
 
+  // Cartoon duck quack sound for a duck out! (out on 0 runs)
+  playDuck() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    try {
+      [0, 0.18, 0.36].forEach((offset) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(320, this.ctx.currentTime + offset);
+        osc.frequency.linearRampToValueAtTime(180, this.ctx.currentTime + offset + 0.12);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(600, this.ctx.currentTime + offset);
+        filter.Q.setValueAtTime(4.0, this.ctx.currentTime + offset);
+
+        gain.gain.setValueAtTime(0.01, this.ctx.currentTime + offset);
+        gain.gain.linearRampToValueAtTime(0.35, this.ctx.currentTime + offset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + offset + 0.15);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(this.ctx.currentTime + offset);
+        osc.stop(this.ctx.currentTime + offset + 0.16);
+      });
+    } catch (e) {
+      console.warn('Audio play error:', e);
+    }
+  }
+
+  // Milestone triumphant fanfare (50, 100, 150, 200)
+  playMilestone(level = 50) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    try {
+      // Ascending triumphant trumpet arpeggio
+      const notes = level >= 100
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51] // C5, E5, G5, C6, E6
+        : [440, 554.37, 659.25, 880]; // A4, C#5, E5, A5
+
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.12);
+
+        gain.gain.setValueAtTime(0.01, this.ctx.currentTime + idx * 0.12);
+        gain.gain.linearRampToValueAtTime(0.38, this.ctx.currentTime + idx * 0.12 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.12 + 0.55);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(this.ctx.currentTime + idx * 0.12);
+        osc.stop(this.ctx.currentTime + idx * 0.12 + 0.6);
+      });
+    } catch (e) {
+      console.warn('Audio play error:', e);
+    }
+  }
+
   playCheer() {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
 
     try {
-      // Arpeggio victory chime: C5, E5, G5, C6
       const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, idx) => {
         const osc = this.ctx.createOscillator();

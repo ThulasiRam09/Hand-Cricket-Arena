@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
-import { Bot, Users, KeyRound, ArrowRight, AlertCircle } from 'lucide-react';
+import { Bot, Users, ArrowRight, AlertCircle, Zap } from 'lucide-react';
 
 export default function GameModeSelectPage() {
   const navigate = useNavigate();
@@ -46,6 +46,10 @@ export default function GameModeSelectPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 sm:py-16">
       <div className="text-center mb-10">
+        <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-950/70 border border-blue-800/50 text-sky-400 text-[11px] font-bold uppercase tracking-widest mb-3">
+          <Zap className="w-3 h-3 text-orange-400" />
+          <span>Game Mode</span>
+        </div>
         <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
           Select Game Mode
         </h1>
@@ -58,10 +62,10 @@ export default function GameModeSelectPage() {
         {/* Computer Mode Card */}
         <div
           onClick={handleSelectComputer}
-          className="glass-panel-glow rounded-3xl p-6 sm:p-8 border border-emerald-500/40 hover:border-emerald-400 hover:scale-[1.02] cursor-pointer transition flex flex-col justify-between group"
+          className="glass-panel-glow rounded-3xl p-6 sm:p-8 border border-blue-500/40 hover:border-sky-400 hover:scale-[1.02] cursor-pointer transition-all duration-300 flex flex-col justify-between group"
         >
           <div>
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-3xl mb-4 group-hover:rotate-6 transition-transform">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600/30 to-cyan-500/20 border border-blue-500/50 flex items-center justify-center text-3xl mb-4 group-hover:rotate-6 transition-transform duration-300">
               🤖
             </div>
             <h2 className="text-2xl font-display uppercase tracking-wide text-white font-bold mb-2">
@@ -72,16 +76,16 @@ export default function GameModeSelectPage() {
             </p>
           </div>
 
-          <div className="flex items-center space-x-2 text-sm font-bold text-emerald-400 group-hover:text-emerald-300">
+          <div className="flex items-center space-x-2 text-sm font-bold text-sky-400 group-hover:text-sky-300">
             <span>Configure Computer Match</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
 
         {/* Friend Multiplayer Card */}
-        <div className="glass-panel-glow rounded-3xl p-6 sm:p-8 border border-amber-500/40 hover:border-amber-400 transition flex flex-col justify-between">
+        <div className="glass-panel-glow rounded-3xl p-6 sm:p-8 border border-orange-500/40 hover:border-orange-400 transition-all duration-300 flex flex-col justify-between">
           <div>
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-3xl mb-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-600/30 to-amber-500/20 border border-orange-500/50 flex items-center justify-center text-3xl mb-4">
               👥
             </div>
             <h2 className="text-2xl font-display uppercase tracking-wide text-white font-bold mb-2">
@@ -93,14 +97,14 @@ export default function GameModeSelectPage() {
 
             <button
               onClick={handleCreateRoom}
-              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black shadow-lg shadow-amber-950/60 transition mb-6"
+              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/60 transition-all hover:scale-[1.01] active:scale-95 mb-5"
             >
               Host New Match Room
             </button>
 
             {/* Join Room Form */}
             <form onSubmit={handleJoinRoom} className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
                 Or Join With Room Code
               </label>
               <div className="flex space-x-2">
@@ -110,12 +114,12 @@ export default function GameModeSelectPage() {
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   placeholder="e.g. 7X9K2P"
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-800/80 focus:border-amber-400 focus:outline-none text-white text-sm font-scoreboard uppercase tracking-wider"
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-blue-950/70 border border-blue-800/60 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-500/30 text-white text-sm font-scoreboard uppercase tracking-wider placeholder:text-slate-600"
                 />
                 <button
                   type="submit"
                   disabled={joining}
-                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-600/60 text-white transition disabled:opacity-60"
+                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-blue-700/80 hover:bg-blue-600 border border-blue-600/60 text-white transition disabled:opacity-60"
                 >
                   {joining ? 'Joining...' : 'Join'}
                 </button>

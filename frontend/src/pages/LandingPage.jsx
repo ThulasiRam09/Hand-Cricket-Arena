@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
-import { Swords, Bot, Users, Trophy, ShieldCheck, Flame, ChevronRight, Zap } from 'lucide-react';
+import { Swords, Bot, Users, Trophy, ShieldCheck, Flame, ChevronRight, Zap, Star } from 'lucide-react';
 
 export default function LandingPage() {
   const { isAuthenticated, continueAsGuest } = useAuth();
@@ -14,7 +14,9 @@ export default function LandingPage() {
     async function fetchStats() {
       try {
         const lb = await api.getLeaderboard(0, 5);
-        setTopPlayers(lb);
+        if (Array.isArray(lb)) {
+          setTopPlayers(lb);
+        }
       } catch (_) {}
     }
     fetchStats();
@@ -40,18 +42,20 @@ export default function LandingPage() {
     <div className="space-y-16 pb-20">
       {/* Hero Section */}
       <section className="relative pt-12 sm:pt-20 text-center overflow-hidden">
-        {/* Stadium Floodlights Glow Effect */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+        {/* Atmospheric Glow Effects */}
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none -z-10" />
+        <div className="absolute top-10 right-1/4 w-80 h-80 bg-orange-500/12 rounded-full blur-3xl pointer-events-none -z-10" />
+        <div className="absolute top-32 left-1/2 -translate-x-1/2 w-full max-w-2xl h-56 bg-cyan-500/08 rounded-full blur-3xl pointer-events-none -z-10" />
 
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider mb-6 animate-pulse-slow">
-            <Flame className="w-4 h-4 text-amber-400" />
+          <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-blue-950/80 border border-blue-500/40 text-sky-300 text-xs font-bold uppercase tracking-wider mb-6 animate-pulse-slow">
+            <Flame className="w-4 h-4 text-orange-400" />
             <span>Next-Gen Online Hand Cricket Arena</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-display uppercase tracking-tight text-white font-bold leading-none mb-6">
             Step Onto The Turf <br />
-            <span className="bg-gradient-to-r from-emerald-400 via-green-200 to-emerald-400 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-sky-400 via-blue-300 to-orange-400 bg-clip-text text-transparent">
               Rule The Scoreboard
             </span>
           </h1>
@@ -64,17 +68,17 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
             <button
               onClick={handleQuickPlayComputer}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-black shadow-xl shadow-emerald-950 flex items-center justify-center space-x-2.5 transition active:scale-95 group"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-600 text-white shadow-xl shadow-blue-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group border border-blue-500/40"
             >
-              <Bot className="w-5 h-5 text-emerald-950 group-hover:rotate-12 transition-transform" />
+              <Bot className="w-5 h-5 text-sky-300 group-hover:rotate-12 transition-transform" />
               <span>Play vs Computer</span>
             </button>
 
             <button
               onClick={handleQuickPlayFriend}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base glass-panel hover:bg-emerald-800/40 border border-emerald-600/50 hover:border-emerald-400 text-white shadow-xl flex items-center justify-center space-x-2.5 transition active:scale-95 group"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-xl shadow-orange-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group"
             >
-              <Users className="w-5 h-5 text-emerald-400 group-hover:scale-110 transition-transform" />
+              <Users className="w-5 h-5 text-orange-900 group-hover:scale-110 transition-transform" />
               <span>Play with Friend</span>
             </button>
           </div>
@@ -84,6 +88,10 @@ export default function LandingPage() {
       {/* Game Mode Cards */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center mb-10">
+          <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-orange-950/60 border border-orange-700/40 text-orange-400 text-[11px] font-bold uppercase tracking-widest mb-3">
+            <Star className="w-3 h-3" />
+            <span>Match Formats</span>
+          </div>
           <h2 className="text-2xl sm:text-3xl font-display uppercase tracking-wider text-white font-bold">
             Tournament Ready Match Formats
           </h2>
@@ -94,8 +102,8 @@ export default function LandingPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Overs Mode Card */}
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-emerald-800/40 hover:border-emerald-500/50 transition">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-2xl mb-4">
+          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-blue-800/40 hover:border-sky-500/50 transition-all duration-300 group">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600/30 to-cyan-500/20 border border-blue-500/40 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
               ⏱️
             </div>
             <h3 className="text-xl font-bold text-white mb-2 font-display uppercase tracking-wide">
@@ -106,7 +114,7 @@ export default function LandingPage() {
             </p>
             <div className="flex flex-wrap gap-2 mb-6">
               {['1 Over Super Over', '3 Overs Blitz', '5 Overs Classic', 'T20 (20 Overs)'].map((badge) => (
-                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950 border border-emerald-800/80 text-emerald-300">
+                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/80 border border-blue-800/80 text-sky-300">
                   {badge}
                 </span>
               ))}
@@ -114,7 +122,7 @@ export default function LandingPage() {
             <Link
               to="/setup?format=OVERS"
               onClick={() => sound.playClick()}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-emerald-400 hover:text-emerald-300"
+              className="inline-flex items-center space-x-1.5 text-sm font-bold text-sky-400 hover:text-sky-300 transition"
             >
               <span>Configure Overs Match</span>
               <ChevronRight className="w-4 h-4" />
@@ -122,8 +130,8 @@ export default function LandingPage() {
           </div>
 
           {/* Wickets Mode Card */}
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-emerald-800/40 hover:border-emerald-500/50 transition">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl mb-4">
+          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-orange-800/40 hover:border-orange-500/50 transition-all duration-300 group">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-600/30 to-amber-500/20 border border-orange-500/40 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
               🎯
             </div>
             <h3 className="text-xl font-bold text-white mb-2 font-display uppercase tracking-wide">
@@ -134,7 +142,7 @@ export default function LandingPage() {
             </p>
             <div className="flex flex-wrap gap-2 mb-6">
               {['1 Wicket Sudden Death', '3 Wickets Shootout', '5 Wickets', '10 Wickets Test'].map((badge) => (
-                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950 border border-emerald-800/80 text-amber-300">
+                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-orange-950/80 border border-orange-800/80 text-orange-300">
                   {badge}
                 </span>
               ))}
@@ -142,7 +150,7 @@ export default function LandingPage() {
             <Link
               to="/setup?format=WICKETS"
               onClick={() => sound.playClick()}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-emerald-400 hover:text-emerald-300"
+              className="inline-flex items-center space-x-1.5 text-sm font-bold text-orange-400 hover:text-orange-300 transition"
             >
               <span>Configure Wickets Match</span>
               <ChevronRight className="w-4 h-4" />
@@ -153,10 +161,10 @@ export default function LandingPage() {
 
       {/* Rules Snapshot Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="glass-panel-glow rounded-3xl p-6 sm:p-10 border border-emerald-500/30">
+        <div className="glass-panel-glow rounded-3xl p-6 sm:p-10">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
             <div className="lg:col-span-2">
-              <div className="inline-flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
+              <div className="inline-flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">
                 <Zap className="w-4 h-4 text-amber-400" />
                 <span>How Hand Cricket Works</span>
               </div>
@@ -164,35 +172,35 @@ export default function LandingPage() {
                 Simple To Learn, Impossible To Put Down
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-300">
-                <div className="bg-emerald-950/60 p-3.5 rounded-xl border border-emerald-800/40">
-                  <div className="font-bold text-emerald-400 mb-1">1. Pick 1 to 10</div>
+                <div className="bg-blue-950/50 p-3.5 rounded-xl border border-blue-900/50">
+                  <div className="font-bold text-sky-400 mb-1">1. Pick 1 to 10</div>
                   Batter and bowler secretly select an integer between 1 and 10 simultaneously.
                 </div>
-                <div className="bg-emerald-950/60 p-3.5 rounded-xl border border-emerald-800/40">
+                <div className="bg-red-950/50 p-3.5 rounded-xl border border-red-900/50">
                   <div className="font-bold text-red-400 mb-1">2. Same Number = OUT!</div>
                   If both players choose the same number, the batter is clean bowled! No runs awarded.
                 </div>
-                <div className="bg-emerald-950/60 p-3.5 rounded-xl border border-emerald-800/40">
+                <div className="bg-orange-950/50 p-3.5 rounded-xl border border-orange-900/50">
                   <div className="font-bold text-amber-400 mb-1">3. Different Number = RUNS!</div>
                   If the numbers differ, the batter scores the exact number they picked.
                 </div>
-                <div className="bg-emerald-950/60 p-3.5 rounded-xl border border-emerald-800/40">
-                  <div className="font-bold text-emerald-300 mb-1">4. Chase The Target</div>
+                <div className="bg-blue-950/50 p-3.5 rounded-xl border border-blue-900/50">
+                  <div className="font-bold text-cyan-400 mb-1">4. Chase The Target</div>
                   Innings 2 sets a target = Innings 1 + 1. Reaching the target wins immediately!
                 </div>
               </div>
             </div>
 
-            <div className="text-center lg:border-l lg:border-emerald-800/40 lg:pl-8">
-              <div className="text-4xl mb-2">🏆</div>
+            <div className="text-center lg:border-l lg:border-blue-800/40 lg:pl-8">
+              <div className="text-5xl mb-3">🏆</div>
               <div className="text-lg font-bold text-white mb-1">Become The Arena Champion</div>
-              <p className="text-xs text-slate-400 mb-4">
+              <p className="text-xs text-slate-400 mb-5">
                 Compete on global leaderboards and track your match history.
               </p>
               <Link
                 to="/register"
                 onClick={() => sound.playClick()}
-                className="w-full py-3 px-6 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg transition block"
+                className="w-full py-3 px-6 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/60 transition-all hover:scale-105 active:scale-95 block"
               >
                 Create Free Account
               </Link>
@@ -215,19 +223,25 @@ export default function LandingPage() {
               <Link
                 to="/leaderboard"
                 onClick={() => sound.playClick()}
-                className="text-xs font-semibold text-emerald-400 hover:underline"
+                className="text-xs font-bold text-sky-400 hover:text-sky-300 transition"
               >
-                View Full Leaderboard &rarr;
+                View Full Leaderboard →
               </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
               {topPlayers.map((p, idx) => (
-                <div key={idx} className="bg-emerald-950/60 border border-emerald-800/40 rounded-xl p-3 text-center">
-                  <div className="text-xs font-bold text-amber-400 mb-1">Rank #{p.rank}</div>
+                <div key={idx} className={`rounded-xl p-3 text-center border transition-all ${
+                  idx === 0
+                    ? 'bg-gradient-to-b from-amber-950/60 to-orange-950/60 border-amber-700/50'
+                    : 'bg-blue-950/40 border-blue-900/50'
+                }`}>
+                  <div className={`text-xs font-bold mb-1 ${idx === 0 ? 'text-amber-400' : 'text-sky-400'}`}>
+                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${p.rank}`}
+                  </div>
                   <div className="text-sm font-bold text-white truncate">{p.username}</div>
                   <div className="text-xs text-slate-400 mt-1 font-scoreboard">
-                    <span className="text-emerald-400 font-bold">{p.matchesWon}</span> Wins • <span className="text-slate-300">{p.winPercentage}%</span>
+                    <span className="text-orange-400 font-bold">{p.matchesWon}</span> Wins • <span className="text-slate-300">{p.winPercentage}%</span>
                   </div>
                 </div>
               ))}

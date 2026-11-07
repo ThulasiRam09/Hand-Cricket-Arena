@@ -4,7 +4,11 @@
 
 @layer base {
   body {
-    background: radial-gradient(circle at 50% 0%, #163828 0%, #0a1c13 50%, #050d09 100%);
+    background-color: #060B18;
+    background-image: 
+      radial-gradient(ellipse 80% 50% at 20% -10%, rgba(37, 99, 235, 0.28) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 45% at 85% 15%, rgba(249, 115, 22, 0.22) 0%, transparent 55%),
+      radial-gradient(ellipse 60% 50% at 50% 100%, rgba(6, 182, 212, 0.15) 0%, transparent 60%);
     background-attachment: fixed;
     min-height: 100vh;
   }
@@ -22,31 +26,69 @@
 
 /* Custom scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #08140e;
+  background: #060B18;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e4a36;
+  background: #1e3a8a;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #10b981;
+  background: #F97316;
 }
 
-/* Glass panel effect */
+/* Luxury Glass panel effects */
 .glass-panel {
-  background: rgba(19, 44, 32, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(35, 82, 61, 0.5);
+  background: rgba(11, 19, 43, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
 }
 
 .glass-panel-glow {
-  background: rgba(19, 44, 32, 0.85);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  box-shadow: 0 0 25px rgba(16, 185, 129, 0.12);
+  background: rgba(15, 28, 63, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 0 30px -5px rgba(37, 99, 235, 0.3), 0 0 15px -3px rgba(249, 115, 22, 0.2);
+}
+
+.glass-panel-orange {
+  background: rgba(30, 20, 40, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(249, 115, 22, 0.4);
+  box-shadow: 0 0 30px -5px rgba(249, 115, 22, 0.3);
+}
+
+/* Gradient text utilities */
+.gradient-text-blue-orange {
+  background: linear-gradient(135deg, #38BDF8 0%, #60A5FA 40%, #FB923C 75%, #F97316 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gradient-text-orange {
+  background: linear-gradient(135deg, #FDBA74 0%, #FB923C 50%, #EA580C 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gradient-text-cyan {
+  background: linear-gradient(135deg, #67E8F9 0%, #38BDF8 50%, #2563EB 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Flicker-free glow text for big score numerals */
+.text-shadow-premium {
+  text-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+}
+
+/* Selection color */
+::selection {
+  background: rgba(249, 115, 22, 0.85);
+  color: #0B132B;
 }

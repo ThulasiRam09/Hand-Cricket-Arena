@@ -16,7 +16,7 @@ import RulesPage from './pages/RulesPage';
 
 export default function App() {
   return (
-    <div className="min-h-screen flex flex-col justify-between selection:bg-emerald-500 selection:text-black">
+    <div className="min-h-screen flex flex-col justify-between selection:bg-blue-600 selection:text-white">
       <Navbar />
 
       <main className="flex-1">
@@ -38,23 +38,24 @@ export default function App() {
       </main>
 
       {/* Stadium Footer */}
-      <footer className="glass-panel border-t border-emerald-900/60 py-8 px-4 text-center text-xs text-slate-400">
+      <footer className="glass-panel border-t border-blue-900/60 py-8 px-4 text-center text-xs text-slate-400">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center space-x-2">
             <span className="text-xl">🏏</span>
-            <span className="font-display uppercase tracking-wider text-base font-bold text-white">
+            <span className="font-display uppercase tracking-wider text-base font-bold bg-gradient-to-r from-sky-400 to-orange-400 bg-clip-text text-transparent">
               HandCricket Arena
             </span>
           </div>
 
           <div className="flex items-center space-x-6 text-slate-300">
-            <Link to="/modes" className="hover:text-emerald-400 transition">Play</Link>
-            <Link to="/leaderboard" className="hover:text-emerald-400 transition">Leaderboard</Link>
-            <Link to="/rules" className="hover:text-emerald-400 transition">Rulebook</Link>
+            <Link to="/modes" className="hover:text-sky-400 transition">Play Match</Link>
+            <Link to="/leaderboard" className="hover:text-amber-400 transition">Leaderboard</Link>
+            <Link to="/history" className="hover:text-sky-400 transition">History & Records</Link>
+            <Link to="/rules" className="hover:text-orange-400 transition">Rulebook</Link>
           </div>
 
           <div className="text-slate-500">
-            Powered by Spring Boot 3 & React. Real-time STOMP Multiplayer.
+            Full-Stack Spring Boot 3 & React Platform • Multi-Device Cloud Sync & Device-Only Guest Support.
           </div>
         </div>
       </footer>

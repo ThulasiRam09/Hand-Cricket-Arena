@@ -351,15 +351,15 @@ public class MatchService {
         }
 
         // Update player statistics in database
-        updateStats(p1, p1.getResult() == MatchResultType.WON, p1.getResult() == MatchResultType.LOST, tied, p1.getFinalScore());
-        updateStats(p2, p2.getResult() == MatchResultType.WON, p2.getResult() == MatchResultType.LOST, tied, p2.getFinalScore());
+        updateStats(p1, p1.getResult() == MatchResultType.WON, p1.getResult() == MatchResultType.LOST, tied, p1.getFinalScore(), p1.getWicketsLost(), p1.getBallsFaced());
+        updateStats(p2, p2.getResult() == MatchResultType.WON, p2.getResult() == MatchResultType.LOST, tied, p2.getFinalScore(), p2.getWicketsLost(), p2.getBallsFaced());
     }
 
-    private void updateStats(MatchPlayer player, boolean won, boolean lost, boolean tied, int runs) {
+    private void updateStats(MatchPlayer player, boolean won, boolean lost, boolean tied, int runs, int wicketsLost, int ballsFaced) {
         if (player.getUser() != null) {
             PlayerStatistics stats = playerStatisticsRepository.findByUserId(player.getUser().getId())
                     .orElseGet(() -> new PlayerStatistics(player.getUser()));
-            stats.recordMatch(won, lost, tied, runs);
+            stats.recordMatch(won, lost, tied, runs, wicketsLost, ballsFaced);
             playerStatisticsRepository.save(stats);
         }
     }
