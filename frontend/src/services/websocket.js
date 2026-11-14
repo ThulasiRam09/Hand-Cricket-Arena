@@ -87,6 +87,15 @@ class GameSocketClient {
     });
   }
 
+  sendEmoji(roomCode, emoji, sender = 'Player') {
+    if (!this.client || !this.connected) return false;
+    this.client.publish({
+      destination: `/app/match/${roomCode}/emoji`,
+      body: JSON.stringify({ emoji, sender })
+    });
+    return true;
+  }
+
   disconnect() {
     if (this.subscription) {
       try { this.subscription.unsubscribe(); } catch (_) {}

@@ -63,6 +63,10 @@ export const api = {
 
   // Players & Leaderboard
   getProfile: () => request('/players/me'),
+  updateUsername: (username) => request('/players/me/username', {
+    method: 'PUT',
+    body: JSON.stringify({ username })
+  }),
   getMyMatches: (page = 0, size = 10) => request(`/players/me/matches?page=${page}&size=${size}`),
   getLeaderboard: (page = 0, size = 20) => request(`/leaderboard?page=${page}&size=${size}`),
 };

@@ -73,6 +73,21 @@ export function AuthProvider({ children }) {
     setUser({ username: name, isGuest: true, deviceId, isMultiDeviceSynced: false });
   };
 
+  const updateDisplayName = async (newName) => {
+    const trimmed = (newName || '').trim();
+    if (!trimmed) throw new Error('Name cannot be empty');
+
+    if (isGuest) {
+      guestStorage.setPlayerName(trimmed);
+      setUser(prev => ({ ...prev, username: trimmed }));
+      return { username: trimmed };
+    } else {
+      const updated = await api.updateUsername(trimmed);
+      setUser(prev => ({ ...prev, username: updated.username }));
+      return updated;
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem('hca_token');
     localStorage.removeItem('hca_is_guest');
@@ -93,6 +108,7 @@ export function AuthProvider({ children }) {
       register,
       loginWithSocial,
       continueAsGuest,
+      updateDisplayName,
       logout
     }}>
       {children}

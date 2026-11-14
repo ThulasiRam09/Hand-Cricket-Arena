@@ -14,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
+import java.util.Map;
 
 @Controller
 public class MatchWebSocketController {
@@ -48,6 +49,18 @@ public class MatchWebSocketController {
         MatchResponse matchResponse = matchService.getMatchByCode(roomCode, userId);
         MatchResponse updated = matchService.startMultiplayerMatch(matchResponse.id(), userId, true);
         multiplayerGameManager.broadcastRoomUpdate(roomCode, "Match started! Innings 1 is now LIVE!", updated);
+    }
+
+    @MessageMapping("/match/{roomCode}/emoji")
+    public void handleEmoji(
+            @DestinationVariable String roomCode,
+            @Payload Map<String, String> payload,
+            Principal principal
+    ) {
+        String emoji = payload.get("emoji");
+        String sender = payload.getOrDefault("sender", "Player");
+        log.info("Received emoji in room {} from {}: {}", roomCode, sender, emoji);
+        multiplayerGameManager.broadcastEmojiReaction(roomCode, emoji, sender);
     }
 
     private Long extractUserId(Principal principal) {

@@ -4,12 +4,35 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { guestStorage } from '../services/guestStorage';
 import { sound } from '../utils/sound';
-import { User, Trophy, Flame, Swords, Calendar, Award, Globe, Smartphone, Crown, Sparkles, Zap, Shield, ArrowRight } from 'lucide-react';
+import { User, Trophy, Flame, Swords, Calendar, Award, Globe, Smartphone, Crown, Sparkles, Zap, Shield, ArrowRight, Edit3, Check, X, AlertCircle } from 'lucide-react';
 
 export default function ProfilePage() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, updateDisplayName } = useAuth();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameFeedback, setNameFeedback] = useState({ error: '', success: '' });
+
+  const handleSaveName = async (e) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setNameSaving(true);
+    setNameFeedback({ error: '', success: '' });
+    sound.playClick();
+    try {
+      await updateDisplayName(newName.trim());
+      sound.playCheer();
+      setProfile(prev => ({ ...prev, username: newName.trim() }));
+      setNameFeedback({ error: '', success: `In-game name updated to "${newName.trim()}"!` });
+      setIsEditingName(false);
+    } catch (err) {
+      setNameFeedback({ error: err.message || 'Failed to update name', success: '' });
+    } finally {
+      setNameSaving(false);
+    }
+  };
 
   useEffect(() => {
     async function loadStats() {
@@ -70,9 +93,71 @@ export default function ProfilePage() {
             </span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
-            {data.username || 'Arena Cricketer'}
-          </h1>
+          {/* Player In-Game Name with Edit Capability */}
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 my-1">
+            {isEditingName ? (
+              <form onSubmit={handleSaveName} className="flex items-center space-x-2">
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Enter in-game name"
+                  maxLength={20}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-orange-500 text-white text-base font-bold font-scoreboard focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  disabled={nameSaving}
+                  className="p-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold transition flex items-center justify-center"
+                  title="Save Name"
+                >
+                  <Check className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingName(false)}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition flex items-center justify-center"
+                  title="Cancel"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center space-x-3">
+                <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
+                  {data.username || 'Arena Cricketer'}
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setNewName(data.username || '');
+                    setIsEditingName(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-blue-950/80 hover:bg-blue-900 border border-blue-700/60 hover:border-orange-400 text-sky-300 hover:text-white text-xs font-semibold flex items-center space-x-1 transition cursor-pointer"
+                  title="Change your in-game display name"
+                >
+                  <Edit3 className="w-3 h-3 text-orange-400" />
+                  <span>Change Name</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {nameFeedback.error && (
+            <div className="text-xs text-red-400 flex items-center justify-center md:justify-start space-x-1 my-1">
+              <AlertCircle className="w-3 h-3 flex-shrink-0" />
+              <span>{nameFeedback.error}</span>
+            </div>
+          )}
+          {nameFeedback.success && (
+            <div className="text-xs text-emerald-400 flex items-center justify-center md:justify-start space-x-1 my-1">
+              <Check className="w-3 h-3 flex-shrink-0" />
+              <span>{nameFeedback.success}</span>
+            </div>
+          )}
+
           <p className="text-xs text-slate-300 mt-0.5">
             {data.email || 'HandCricket Arena Member'}
           </p>
@@ -108,7 +193,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Guest Mode Callout Banner */}
-      {isGuest && (
+      {isGuest ? (
         <div className="glass-panel-orange rounded-3xl p-5 sm:p-6 mb-8 border border-orange-500/40 relative">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -128,6 +213,24 @@ export default function ProfilePage() {
               <span>Sync Across Devices</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="glass-panel-glow rounded-3xl p-5 sm:p-6 mb-8 border border-blue-500/40 relative">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-2 text-sky-400 font-bold text-sm uppercase tracking-wider">
+                <Globe className="w-4 h-4 text-orange-400" />
+                <span>Multi-Device Sync Active — Play Anywhere</span>
+              </div>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Your account is cloud synchronized. You can log in on any mobile, tablet, or desktop to play matches, build your stats, and access all career records anywhere in the world.
+              </p>
+            </div>
+            <div className="px-4 py-2 rounded-xl bg-blue-950/80 border border-blue-700/60 text-sky-300 text-xs font-bold shrink-0 flex items-center space-x-2">
+              <Shield className="w-4 h-4 text-emerald-400" />
+              <span>Cloud Synced</span>
+            </div>
           </div>
         </div>
       )}

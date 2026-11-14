@@ -296,4 +296,9 @@ public class MultiplayerGameManager {
         WsGameEvent event = WsGameEvent.roomUpdate(roomCode, message, matchResponse);
         messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
     }
+
+    public void broadcastEmojiReaction(String roomCode, String emoji, String sender) {
+        WsGameEvent event = WsGameEvent.emojiReaction(roomCode, emoji, sender);
+        messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+    }
 }

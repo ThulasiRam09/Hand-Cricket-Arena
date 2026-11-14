@@ -5,7 +5,7 @@ import { sound } from '../utils/sound';
 import { Trophy, History, BookOpen, Volume2, VolumeX, User, LogOut, Swords, Menu, X, Sparkles } from 'lucide-react';
 
 export default function Navbar() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isGuest, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [muted, setMuted] = useState(sound.isSoundMuted());
@@ -67,7 +67,7 @@ export default function Navbar() {
               <span>Leaderboard</span>
             </Link>
 
-            {isAuthenticated && (
+            {(isAuthenticated || isGuest) && (
               <Link
                 to="/history"
                 onClick={() => sound.playClick()}

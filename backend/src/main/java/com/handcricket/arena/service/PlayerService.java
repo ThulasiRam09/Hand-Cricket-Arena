@@ -135,4 +135,27 @@ public class PlayerService {
             );
         }).toList();
     }
+
+    @Transactional
+    public UserProfileDto updateUsername(Long userId, String newUsername) {
+        if (newUsername == null || newUsername.trim().length() < 2) {
+            throw new IllegalArgumentException("Username must be at least 2 characters long");
+        }
+        if (newUsername.trim().length() > 25) {
+            throw new IllegalArgumentException("Username cannot exceed 25 characters");
+        }
+        String cleanName = newUsername.trim();
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+
+        if (!user.getUsername().equalsIgnoreCase(cleanName) &&
+                (userRepository.existsByUsernameIgnoreCase(cleanName) || userRepository.existsByUsername(cleanName))) {
+            throw new IllegalArgumentException("Username '" + cleanName + "' already exists in database. Please choose another username.");
+        }
+
+        user.setUsername(cleanName);
+        userRepository.save(user);
+
+        return getUserProfile(userId);
+    }
 }

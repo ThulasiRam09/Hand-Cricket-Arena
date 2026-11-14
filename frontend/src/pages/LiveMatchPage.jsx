@@ -10,7 +10,10 @@ import Keypad from '../components/Keypad';
 import BallTimeline from '../components/BallTimeline';
 import CommentaryFeed from '../components/CommentaryFeed';
 import CelebrationOverlay from '../components/CelebrationOverlay';
-import { AlertCircle, Wifi, WifiOff, RefreshCw, Zap, ShieldAlert, Sparkles } from 'lucide-react';
+import EmojiBar from '../components/EmojiBar';
+import FloatingEmojiOverlay from '../components/FloatingEmojiOverlay';
+import ExitMatchModal from '../components/ExitMatchModal';
+import { AlertCircle, Wifi, WifiOff, RefreshCw, Zap, ShieldAlert, Sparkles, AlertTriangle } from 'lucide-react';
 
 export default function LiveMatchPage() {
   const { matchId } = useParams();
@@ -29,6 +32,12 @@ export default function LiveMatchPage() {
   const [currentInningsTotal, setCurrentInningsTotal] = useState(0);
   const [latestAlertMessage, setLatestAlertMessage] = useState('');
   const [screenShake, setScreenShake] = useState(false);
+
+  // Ongoing Match Exit Warning Modal State
+  const [showExitModal, setShowExitModal] = useState(false);
+
+  // Online Emoji Chat Reactions
+  const [activeReactions, setActiveReactions] = useState([]);
 
   const prevInningsTotalRef = useRef(0);
 
@@ -76,6 +85,34 @@ export default function LiveMatchPage() {
   useEffect(() => {
     refreshMatch();
   }, [refreshMatch]);
+
+  // Intercept Browser Back Button and Window Reload when match is in progress
+  useEffect(() => {
+    if (!match || match.status !== 'IN_PROGRESS') return;
+
+    // Push dummy history entry so back button can be intercepted
+    window.history.pushState(null, '', window.location.href);
+
+    const handlePopState = () => {
+      // Re-push state so page doesn't instantly leave
+      window.history.pushState(null, '', window.location.href);
+      setShowExitModal(true);
+    };
+
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = 'Match is in progress! Exiting will forfeit the game.';
+      return e.returnValue;
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [match?.status]);
 
   // Connect WebSocket if multiplayer
   useEffect(() => {
@@ -130,6 +167,18 @@ export default function LiveMatchPage() {
           setTimeout(() => {
             navigate(`/match/${matchId}/result`);
           }, 2000);
+        } else if (event.type === 'EMOJI_REACTION') {
+          sound.playClick();
+          const reaction = {
+            id: Date.now() + Math.random(),
+            emoji: event.emoji || '🔥',
+            sender: event.sender || 'Opponent'
+          };
+          setActiveReactions(prev => [...prev.slice(-3), reaction]);
+          setLatestAlertMessage(`${reaction.sender}: ${reaction.emoji}`);
+          setTimeout(() => {
+            setActiveReactions(prev => prev.filter(r => r.id !== reaction.id));
+          }, 3200);
         } else if (event.matchState) {
           setMatch(event.matchState);
         }
@@ -141,6 +190,65 @@ export default function LiveMatchPage() {
       gameSocket.disconnect();
     };
   }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished]);
+
+  const handleSendEmoji = (emoji) => {
+    const senderName = user?.username || 'Player';
+    if (match?.matchMode === 'MULTIPLAYER' && match?.roomCode) {
+      gameSocket.sendEmoji(match.roomCode, emoji, senderName);
+    }
+
+    // Local instant reaction
+    const reaction = {
+      id: Date.now() + Math.random(),
+      emoji,
+      sender: 'You'
+    };
+    setActiveReactions(prev => [...prev.slice(-3), reaction]);
+    setTimeout(() => {
+      setActiveReactions(prev => prev.filter(r => r.id !== reaction.id));
+    }, 3200);
+
+    // If Computer AI mode, have the bot send a playful response back
+    if (match?.matchMode === 'COMPUTER') {
+      setTimeout(() => {
+        const botEmojis = ['🔥', '👏', '😂', '🎯', '🚀', '⚡', '🤝', '👑'];
+        const randomBotEmoji = botEmojis[Math.floor(Math.random() * botEmojis.length)];
+        const botReaction = {
+          id: Date.now() + Math.random(),
+          emoji: randomBotEmoji,
+          sender: 'Computer AI'
+        };
+        setActiveReactions(prev => [...prev.slice(-3), botReaction]);
+        setLatestAlertMessage(`Computer AI: ${randomBotEmoji}`);
+        setTimeout(() => {
+          setActiveReactions(prev => prev.filter(r => r.id !== botReaction.id));
+        }, 3200);
+      }, 700);
+    }
+  };
+
+  const handleConfirmExit = () => {
+    setShowExitModal(false);
+    sound.playClick();
+    if (isGuest && match) {
+      guestStorage.recordMatch({
+        matchId: match.id,
+        opponentName: match.players?.[1]?.playerName || 'Opponent',
+        userScore: match.innings?.[0]?.totalRuns || 0,
+        userWickets: match.wicketsLimit || 10,
+        userBallsFaced: 0,
+        oppScore: (match.innings?.[0]?.totalRuns || 0) + 1,
+        oppWickets: 0,
+        result: 'LOST',
+        resultSummary: 'Match abandoned by player (Forfeited).',
+        formatType: match.formatType,
+        oversLimit: match.oversLimit,
+        wicketsLimit: match.wicketsLimit
+      });
+    }
+    gameSocket.disconnect();
+    navigate('/modes');
+  };
 
   const handleSelectNumber = async (selectedNumber) => {
     if (!match || match.status !== 'IN_PROGRESS' || submitting || moveLocked) return;
@@ -159,27 +267,16 @@ export default function LiveMatchPage() {
         const runsAfter = res.totalRuns !== undefined ? res.totalRuns : (runsBefore + (res.runsScored || 0));
         setInningsRunsBefore(runsBefore);
         setCurrentInningsTotal(runsAfter);
+        setLatestDelivery(res.delivery);
 
-        if (res.isWicket) {
+        if (res.delivery?.isWicket) {
           setScreenShake(true);
           setTimeout(() => setScreenShake(false), 600);
-        } else {
-          sound.playBatHit(res.runsScored);
         }
-
-        setLatestDelivery({
-          deliveryNumber: res.deliveryNumber,
-          batterNumber: res.batterNumber,
-          opponentNumber: res.opponentNumber,
-          runsScored: res.runsScored,
-          isWicket: res.isWicket,
-          commentary: res.commentary
-        });
 
         if (res.matchState) {
           setMatch(res.matchState);
-          if (res.matchCompleted) {
-            sound.playCheer();
+          if (res.matchState.status === 'COMPLETED') {
             saveGuestMatchIfFinished(res.matchState);
             setTimeout(() => {
               navigate(`/match/${matchId}/result`);
@@ -192,13 +289,13 @@ export default function LiveMatchPage() {
         setSubmitting(false);
       }
     } else {
-      // Multiplayer move
+      // Multiplayer mode: STOMP move
       setMoveLocked(true);
       const currentInnings = match.innings?.find(i => i.inningsNumber === match.currentInnings);
       const deliveryIndex = (currentInnings?.deliveries?.length || 0) + 1;
       const sent = gameSocket.sendMove(match.roomCode, selectedNumber, deliveryIndex);
       if (!sent) {
-        setError('Failed to send move over WebSocket. Reconnecting...');
+        setError('Lost connection to match room. Please refresh.');
         setMoveLocked(false);
         setSubmitting(false);
       }
@@ -208,25 +305,30 @@ export default function LiveMatchPage() {
   if (loading) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <div className="animate-spin text-4xl mb-3">🏏</div>
-        <p className="text-sm font-semibold text-slate-300">Loading HandCricket Arena Turf...</p>
+        <div className="animate-spin text-3xl mb-3">🏏</div>
+        <p className="text-sm text-slate-300">Entering stadium turf...</p>
       </div>
     );
   }
 
   const currentInnings = match?.innings?.find(i => i.inningsNumber === match?.currentInnings) || {};
-  const deliveries = currentInnings.deliveries || [];
+  const deliveries = currentInnings?.deliveries || [];
+
+  const currentScoreDesc = currentInnings
+    ? `${currentInnings.battingPlayerName || 'Batter'}: ${currentInnings.totalRuns || 0}/${currentInnings.wicketsLost || 0} (${currentInnings.oversNotation || '0.0'} ov)`
+    : 'Match in progress';
 
   return (
-    <div className={`max-w-6xl mx-auto px-4 py-6 sm:py-8 transition-transform duration-100 ${screenShake ? 'animate-bounce-short' : ''}`}>
-      {/* Top Connection & Match Type Bar */}
-      <div className="flex items-center justify-between mb-4 text-xs font-semibold">
-        <div className="flex items-center space-x-2">
+    <div className={`max-w-6xl mx-auto px-4 py-6 sm:py-10 transition-transform ${screenShake ? 'animate-screenShake' : ''}`}>
+      {/* Top Match Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-xs">
+        <div className="flex items-center space-x-2 font-semibold">
+          <span className="text-slate-400">Match ID: #{match?.id}</span>
           {match?.matchMode === 'MULTIPLAYER' ? (
             connected ? (
-              <span className="flex items-center space-x-1 text-sky-400 bg-blue-950/80 px-3 py-1 rounded-full border border-blue-700/50">
-                <Wifi className="w-3.5 h-3.5" />
-                <span>Room: {match?.roomCode} (Live Sync)</span>
+              <span className="flex items-center space-x-1 text-sky-400 bg-blue-950/80 px-3 py-1 rounded-full border border-blue-700/60">
+                <Wifi className="w-3.5 h-3.5 text-sky-400" />
+                <span>Room {match?.roomCode} (Live)</span>
               </span>
             ) : (
               <span className="flex items-center space-x-1 text-orange-400 bg-orange-950/80 px-3 py-1 rounded-full border border-orange-800/50">
@@ -246,14 +348,30 @@ export default function LiveMatchPage() {
           )}
         </div>
 
-        <button
-          onClick={refreshMatch}
-          className="flex items-center space-x-1 text-slate-300 hover:text-white px-2.5 py-1 rounded-xl bg-blue-950/50 border border-blue-900/50 hover:bg-blue-900/50 transition"
-          title="Refresh match state"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh</span>
-        </button>
+        {/* Exit Match & Refresh Controls */}
+        <div className="flex items-center space-x-2">
+          {match?.status === 'IN_PROGRESS' && (
+            <button
+              type="button"
+              onClick={() => setShowExitModal(true)}
+              className="flex items-center space-x-1.5 text-red-300 hover:text-white px-3 py-1.5 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-800/60 hover:border-red-500 transition cursor-pointer text-xs font-bold"
+              title="Leave match (Warning: counts as forfeit)"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+              <span>Exit Match</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={refreshMatch}
+            className="flex items-center space-x-1 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-blue-950/50 border border-blue-900/50 hover:bg-blue-900/50 transition cursor-pointer"
+            title="Refresh match state"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -268,7 +386,7 @@ export default function LiveMatchPage() {
 
       {/* Main Pitch & Action Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Columns: Pitch Outcome & Keypad */}
+        {/* Left 2 Columns: Pitch Outcome, Keypad, Timeline & Live Emoji Chat */}
         <div className="lg:col-span-2 space-y-6">
           {/* Pitch Action Box */}
           <div className="glass-panel-glow rounded-3xl p-6 text-center relative overflow-hidden border border-blue-500/30">
@@ -318,25 +436,17 @@ export default function LiveMatchPage() {
                   <h3 className="text-xl font-display uppercase tracking-wider text-white font-bold">
                     Ready For Delivery
                   </h3>
-                  <p className="text-xs text-slate-300 max-w-sm mx-auto mt-1">
-                    Select any number from 1 to 10 on the keypad below or press keyboard keys 1-9 (0 for 10).
+                  <p className="text-xs text-slate-400 mt-1">
+                    Select your number on the keypad below to bowl or bat
                   </p>
                 </div>
               )}
 
-              {/* Secret Move Multi-player Indicator */}
               {match?.matchMode === 'MULTIPLAYER' && (
-                <div className="mt-4 pt-4 border-t border-blue-900/60 flex justify-center items-center space-x-6 text-xs font-semibold">
-                  <div className="flex items-center space-x-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${moveLocked ? 'bg-sky-400 animate-pulse' : 'bg-slate-600'}`} />
-                    <span className={moveLocked ? 'text-sky-300' : 'text-slate-400'}>
-                      {moveLocked ? 'Your Number Locked' : 'Waiting for your pick'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center space-x-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${opponentLocked ? 'bg-orange-400 animate-pulse' : 'bg-slate-600'}`} />
-                    <span className={opponentLocked ? 'text-orange-300' : 'text-slate-400'}>
+                <div className="mt-4 flex items-center justify-center space-x-2 text-xs">
+                  <div className="flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-950/60 border border-blue-800/60 text-slate-300">
+                    <span className={`w-2 h-2 rounded-full ${opponentLocked ? 'bg-orange-400 animate-pulse' : 'bg-slate-500'}`} />
+                    <span>
                       {opponentLocked ? 'Opponent Locked In!' : 'Opponent Thinking...'}
                     </span>
                   </div>
@@ -351,6 +461,12 @@ export default function LiveMatchPage() {
             disabled={submitting || match?.status !== 'IN_PROGRESS'}
             locked={moveLocked}
             role={match?.userBattingOrBowling || 'BATTING'}
+          />
+
+          {/* Real-time Emoji Chat with Opponent / Friend */}
+          <EmojiBar
+            onSendEmoji={handleSendEmoji}
+            disabled={match?.status !== 'IN_PROGRESS'}
           />
 
           {/* Over Deliveries Timeline */}
@@ -376,15 +492,29 @@ export default function LiveMatchPage() {
             <p className="text-slate-300 leading-relaxed">
               • Mix low runs (1, 2, 3) to keep the scorecard ticking and dodge dismissal traps!
             </p>
+            <p className="text-slate-300 leading-relaxed">
+              • Use the live emoji bar to react in real-time with your friend during multiplayer battles!
+            </p>
           </div>
         </div>
       </div>
+
+      {/* Floating Emoji Reactions Stream */}
+      <FloatingEmojiOverlay reactions={activeReactions} />
 
       {/* High-End Celebration Overlay (Duck Out, Clean Bowled, 50, 100, 150, 200, Boundaries) */}
       <CelebrationOverlay
         delivery={latestDelivery}
         inningsRunsBefore={inningsRunsBefore}
         currentInningsTotal={currentInningsTotal}
+      />
+
+      {/* Ongoing Match Exit Caution Modal */}
+      <ExitMatchModal
+        isOpen={showExitModal}
+        onClose={() => setShowExitModal(false)}
+        onConfirmExit={handleConfirmExit}
+        currentScore={currentScoreDesc}
       />
     </div>
   );

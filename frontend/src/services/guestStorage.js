@@ -136,5 +136,15 @@ export const guestStorage = {
   clearData() {
     localStorage.removeItem(GUEST_STATS_KEY);
     localStorage.removeItem(GUEST_MATCHES_KEY);
+  },
+
+  getPlayerName() {
+    return localStorage.getItem('hca_guest_name') || 'Guest Batter';
+  },
+
+  setPlayerName(name) {
+    if (name && name.trim()) {
+      localStorage.setItem('hca_guest_name', name.trim());
+    }
   }
 };

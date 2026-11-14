@@ -8,5 +8,6 @@ public enum WsMessageType {
     DELIVERY_RESOLVED,
     INNINGS_TRANSITION,
     MATCH_COMPLETED,
+    EMOJI_REACTION,
     ERROR
 }
