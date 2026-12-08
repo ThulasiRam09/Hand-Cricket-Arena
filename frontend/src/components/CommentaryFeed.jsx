@@ -2,10 +2,13 @@ import React, { useRef, useEffect } from 'react';
 import { MessageSquare, AlertCircle, Sparkles, Flame, Info } from 'lucide-react';
 
 export default function CommentaryFeed({ deliveries = [], latestEventMessage }) {
-  const feedEndRef = useRef(null);
+  const feedRef = useRef(null);
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const feed = feedRef.current;
+    if (feed) {
+      feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
+    }
   }, [deliveries, latestEventMessage]);
 
   const items = [...deliveries].reverse();
@@ -21,7 +24,7 @@ export default function CommentaryFeed({ deliveries = [], latestEventMessage }) 
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
+      <div ref={feedRef} className="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
         {latestEventMessage && (
           <div className="bg-sky-500/10 border border-sky-500/30 rounded-lg p-2.5 text-sky-200 flex items-start space-x-2 animate-slideUp">
             <Sparkles className="w-4 h-4 text-orange-400 flex-shrink-0 mt-0.5" />
@@ -66,7 +69,6 @@ export default function CommentaryFeed({ deliveries = [], latestEventMessage }) 
             </div>
           ))
         )}
-        <div ref={feedEndRef} />
       </div>
     </div>
   );

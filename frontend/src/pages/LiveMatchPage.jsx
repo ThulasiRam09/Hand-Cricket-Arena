@@ -318,8 +318,71 @@ export default function LiveMatchPage() {
     ? `${currentInnings.battingPlayerName || 'Batter'}: ${currentInnings.totalRuns || 0}/${currentInnings.wicketsLost || 0} (${currentInnings.oversNotation || '0.0'} ov)`
     : 'Match in progress';
 
+  /* ── Derived values for sticky score strip ── */
+  const stickyInnings = match?.innings?.find(i => i.inningsNumber === match?.currentInnings) || {};
+  const stickyRuns = stickyInnings.totalRuns ?? 0;
+  const stickyWickets = stickyInnings.wicketsLost ?? 0;
+  const stickyOvers = stickyInnings.oversNotation || '0.0';
+  const stickyBatter = stickyInnings.battingPlayerName || 'Batter';
+  const stickyBowler = stickyInnings.bowlingPlayerName || 'Bowler';
+  const stickyTarget = match?.targetRuns;
+  const stickyNeeded = match?.runsNeeded;
+  const stickyBallsLeft = match?.ballsRemaining;
+  const isChase = match?.currentInnings === 2;
+
   return (
-    <div className={`max-w-6xl mx-auto px-4 py-6 sm:py-10 transition-transform ${screenShake ? 'animate-screenShake' : ''}`}>
+    <div className={`transition-transform ${screenShake ? 'animate-screenShake' : ''}`}>
+
+      {/* ── STICKY LIVE SCORE STRIP ── always visible while playing */}
+      {match?.status === 'IN_PROGRESS' && (
+        <div className="sticky top-16 z-40 w-full bg-slate-950/95 backdrop-blur-md border-b border-blue-700/50 shadow-xl shadow-blue-950/60">
+          <div className="max-w-6xl mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs sm:text-sm">
+            {/* Innings badge */}
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${isChase ? 'bg-orange-950/80 text-orange-300 border-orange-700/60' : 'bg-blue-950/80 text-sky-300 border-blue-700/60'}`}>
+              {isChase ? '2nd Inn · Chase' : '1st Innings'}
+            </span>
+
+            {/* Batter vs Bowler */}
+            <div className="flex items-center space-x-1.5 text-slate-300 font-medium shrink-0">
+              <span className="text-sky-400">🏏 {stickyBatter}</span>
+              <span className="text-slate-600">vs</span>
+              <span className="text-orange-400">⚾ {stickyBowler}</span>
+            </div>
+
+            {/* BIG Score */}
+            <div className="flex items-baseline space-x-1 font-scoreboard">
+              <span className="text-xl sm:text-2xl font-bold text-white">{stickyRuns}</span>
+              <span className="text-slate-500 text-lg">/</span>
+              <span className="text-orange-400 text-xl sm:text-2xl font-bold">{stickyWickets}</span>
+              <span className="text-slate-400 text-xs ml-2">({stickyOvers} ov)</span>
+            </div>
+
+            {/* Chase target or format info */}
+            {isChase && stickyTarget ? (
+              <div className="flex items-center space-x-2 text-orange-200 font-semibold">
+                <span>Target <strong className="text-white font-scoreboard">{stickyTarget}</strong></span>
+                <span className="text-slate-500">·</span>
+                <span>Need <strong className="text-orange-400 font-scoreboard">{stickyNeeded}</strong>
+                  {stickyBallsLeft != null && <span className="text-slate-400 font-normal"> off {stickyBallsLeft} balls</span>}
+                </span>
+              </div>
+            ) : (
+              <div className="text-slate-400 font-medium">
+                Overs: <span className="text-sky-300 font-bold font-scoreboard">{stickyOvers}</span>
+                <span className="mx-1.5 text-slate-600">·</span>
+                Wkts left: <span className="text-orange-300 font-bold font-scoreboard">{Math.max(0, (match?.wicketsLimit || 10) - stickyWickets)}</span>
+              </div>
+            )}
+
+            {/* Mode pill */}
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:block">
+              {match?.matchMode === 'MULTIPLAYER' ? '🌐 Multiplayer' : '🤖 vs Computer'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div className="max-w-6xl mx-auto px-4 py-4 sm:py-8">
       {/* Top Match Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-xs">
         <div className="flex items-center space-x-2 font-semibold">
@@ -388,6 +451,23 @@ export default function LiveMatchPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Columns: Pitch Outcome, Keypad, Timeline & Live Emoji Chat */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Number Keypad */}
+          <Keypad
+            onSelectNumber={handleSelectNumber}
+            disabled={submitting || match?.status !== 'IN_PROGRESS'}
+            locked={moveLocked}
+            role={match?.userBattingOrBowling || 'BATTING'}
+          />
+
+          {/* Real-time Emoji Chat with Opponent / Friend */}
+          <EmojiBar
+            onSendEmoji={handleSendEmoji}
+            disabled={match?.status !== 'IN_PROGRESS'}
+          />
+
+          {/* Over Deliveries Timeline */}
+          <BallTimeline deliveries={deliveries} />
+
           {/* Pitch Action Box */}
           <div className="glass-panel-glow rounded-3xl p-6 text-center relative overflow-hidden border border-blue-500/30">
             <div className="relative z-10">
@@ -455,22 +535,6 @@ export default function LiveMatchPage() {
             </div>
           </div>
 
-          {/* Number Keypad */}
-          <Keypad
-            onSelectNumber={handleSelectNumber}
-            disabled={submitting || match?.status !== 'IN_PROGRESS'}
-            locked={moveLocked}
-            role={match?.userBattingOrBowling || 'BATTING'}
-          />
-
-          {/* Real-time Emoji Chat with Opponent / Friend */}
-          <EmojiBar
-            onSendEmoji={handleSendEmoji}
-            disabled={match?.status !== 'IN_PROGRESS'}
-          />
-
-          {/* Over Deliveries Timeline */}
-          <BallTimeline deliveries={deliveries} />
         </div>
 
         {/* Right 1 Column: Commentary Stream */}
@@ -517,5 +581,6 @@ export default function LiveMatchPage() {
         currentScore={currentScoreDesc}
       />
     </div>
+  </div>
   );
 }
