@@ -62,13 +62,23 @@ public class MultiplayerGameManager {
     }
 
     private RoomSession getOrCreateSession(String roomCode) {
-        return activeRooms.computeIfAbsent(roomCode, RoomSession::new);
+        return activeRooms.computeIfAbsent(MatchService.normalizeRoomCode(roomCode), RoomSession::new);
     }
 
     @Transactional
-    public void submitMultiplayerMove(String roomCode, Long userId, MoveRequest request) {
-        Match match = matchRepository.findByRoomCode(roomCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + roomCode));
+    public MatchResponse submitMultiplayerMove(String roomCode, Long userId, MoveRequest request) {
+        return submitMultiplayerMove(roomCode, userId, request.guestToken(), request);
+    }
+
+    @Transactional
+    public MatchResponse submitMultiplayerMove(String roomCode, Long userId, String guestToken, MoveRequest request) {
+        String normalizedCode = MatchService.normalizeRoomCode(roomCode);
+        String effectiveGuestToken = (userId == null && guestToken != null && !guestToken.isBlank())
+                ? guestToken.trim()
+                : (userId == null && request.guestToken() != null && !request.guestToken().isBlank() ? request.guestToken().trim() : null);
+
+        Match match = matchRepository.findByRoomCode(normalizedCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + normalizedCode));
 
         if (match.getStatus() != MatchStatus.IN_PROGRESS) {
             throw new GameException("Match is not in progress. Current status: " + match.getStatus());
@@ -79,46 +89,80 @@ public class MultiplayerGameManager {
             throw new BadRequestException("Selected number must be between 1 and 10.");
         }
 
-        // Verify player is part of this match
-        MatchPlayer player = match.getPlayers().stream()
-                .filter(p -> p.getUser() != null && userId.equals(p.getUser().getId()))
-                .findFirst()
-                .orElseThrow(() -> new GameException("You are not an authorized player in this match."));
+        // Verify player is part of this match (supports registered users AND guests)
+        MatchPlayer player = resolvePlayer(match, userId, effectiveGuestToken);
+        if (player == null) {
+            throw new GameException("You are not an authorized player in this match.");
+        }
 
-        RoomSession session = getOrCreateSession(roomCode);
+        Long playerKey = player.getId();
+        RoomSession session = getOrCreateSession(normalizedCode);
         session.lock.lock();
         try {
-            // Check for duplicate submission
-            if (session.pendingMoves.containsKey(userId)) {
-                log.info("Player {} already submitted move for ball {} in room {}", userId, session.deliverySequence, roomCode);
-                return; // idempotent ignore
+            // Check for duplicate submission for this delivery
+            if (session.pendingMoves.containsKey(playerKey)) {
+                log.info("Player {} (matchPlayerId={}) already submitted move for ball {} in room {}",
+                        player.getPlayerName(), playerKey, session.deliverySequence, normalizedCode);
+                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, false);
             }
 
-            // Store secret move
-            session.pendingMoves.put(userId, number);
+            // Store secret move keyed by MatchPlayer ID (never null, works for guests + registered)
+            session.pendingMoves.put(playerKey, number);
 
             // If only 1 player has submitted so far
             if (session.pendingMoves.size() < 2) {
-                log.info("Player {} locked move in room {}. Waiting for opponent.", userId, roomCode);
-                MatchResponse currentMatchState = matchMapper.toMatchResponse(match, userId, true);
+                log.info("Player {} (matchPlayerId={}) locked move in room {}. Waiting for opponent.",
+                        player.getPlayerName(), playerKey, normalizedCode);
+                MatchResponse currentMatchState = matchMapper.toMatchResponse(match, null, null, true);
                 WsGameEvent event = WsGameEvent.moveLocked(
-                        roomCode,
+                        normalizedCode,
                         player.getPlayerName() + " has locked in their number!",
-                        currentMatchState
+                        currentMatchState,
+                        playerKey
                 );
-                messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
-                return;
+                messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
+                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, false);
             }
 
             // BOTH players have submitted! Resolve delivery atomically
-            resolveSimultaneousMoves(match, session);
+            return resolveSimultaneousMoves(match, session, userId, effectiveGuestToken);
 
         } finally {
             session.lock.unlock();
         }
     }
 
-    private void resolveSimultaneousMoves(Match match, RoomSession session) {
+    public MatchPlayer resolvePlayer(Match match, Long userId, String guestToken) {
+        if (userId != null) {
+            return match.getPlayers().stream()
+                    .filter(p -> p.getUser() != null && userId.equals(p.getUser().getId()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (guestToken != null && !guestToken.isBlank()) {
+            return match.getPlayers().stream()
+                    .filter(p -> guestToken.trim().equals(p.getGuestToken()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    public boolean isMoveLockedByPlayer(String roomCode, Long matchPlayerId) {
+        if (roomCode == null || matchPlayerId == null) return false;
+        RoomSession session = activeRooms.get(MatchService.normalizeRoomCode(roomCode));
+        return session != null && session.pendingMoves.containsKey(matchPlayerId);
+    }
+
+    public Long getLockedActorPlayerId(String roomCode) {
+        if (roomCode == null) return null;
+        RoomSession session = activeRooms.get(MatchService.normalizeRoomCode(roomCode));
+        if (session == null || session.pendingMoves.isEmpty()) return null;
+        return session.pendingMoves.keySet().iterator().next();
+    }
+
+    private MatchResponse resolveSimultaneousMoves(Match match, RoomSession session, Long callerUserId, String callerGuestToken) {
+        String roomCode = MatchService.normalizeRoomCode(match.getRoomCode());
         Innings currentInnings = match.getInnings().stream()
                 .filter(i -> i.getInningsNumber() == match.getCurrentInnings())
                 .findFirst()
@@ -127,15 +171,19 @@ public class MultiplayerGameManager {
         MatchPlayer batter = currentInnings.getBattingPlayer();
         MatchPlayer bowler = currentInnings.getBowlingPlayer();
 
-        Long batterUserId = (batter != null && batter.getUser() != null) ? batter.getUser().getId() : null;
-        Long bowlerUserId = (bowler != null && bowler.getUser() != null) ? bowler.getUser().getId() : null;
+        Long batterKey = batter != null ? batter.getId() : null;
+        Long bowlerKey = bowler != null ? bowler.getId() : null;
 
-        Integer batterNumber = session.pendingMoves.get(batterUserId);
-        Integer bowlerNumber = session.pendingMoves.get(bowlerUserId);
+        Integer batterNumber = batterKey != null ? session.pendingMoves.get(batterKey) : null;
+        Integer bowlerNumber = bowlerKey != null ? session.pendingMoves.get(bowlerKey) : null;
 
         if (batterNumber == null || bowlerNumber == null) {
-            log.error("Missing moves: batter={}, bowler={}", batterNumber, bowlerNumber);
-            return;
+            log.error("Missing moves in room {}: batterKey={} ({}), bowlerKey={} ({})",
+                    roomCode, batterKey, batterNumber, bowlerKey, bowlerNumber);
+            session.pendingMoves.clear();
+            WsGameEvent err = WsGameEvent.error(roomCode, "Sync issue occurred — please pick your number again.");
+            messagingTemplate.convertAndSend("/topic/match/" + roomCode, err);
+            return matchMapper.toMatchResponse(match, callerUserId, callerGuestToken, false);
         }
 
         MatchRuleConfig rules = new MatchRuleConfig(
@@ -195,16 +243,18 @@ public class MultiplayerGameManager {
                 innings2.setStatus(InningsStatus.IN_PROGRESS);
                 match.addInnings(innings2);
 
-                Match saved = matchRepository.save(match);
-                MatchResponse response = matchMapper.toMatchResponse(saved, null, false);
+                Match saved = matchRepository.saveAndFlush(match);
+                MatchResponse broadcastResponse = matchMapper.toMatchResponse(saved, null, null, false);
 
                 WsGameEvent event = WsGameEvent.inningsTransition(
-                        match.getRoomCode(),
+                        roomCode,
                         "Innings 1 Over! Target to chase: " + target + " runs.",
-                        response
+                        broadcastResponse
                 );
-                messagingTemplate.convertAndSend("/topic/match/" + match.getRoomCode(), event);
-                return;
+                event = new WsGameEvent(event.type(), event.roomCode(), event.message(), deliveryDto,
+                        event.matchState(), null, null, null, event.timestamp());
+                messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+                return matchMapper.toMatchResponse(saved, callerUserId, callerGuestToken, false);
             } else {
                 // Second innings completed -> Match completed!
                 match.setStatus(MatchStatus.COMPLETED);
@@ -216,30 +266,33 @@ public class MultiplayerGameManager {
 
                 finalizeMultiplayerResult(match);
 
-                Match saved = matchRepository.save(match);
-                MatchResponse response = matchMapper.toMatchResponse(saved, null, false);
+                Match saved = matchRepository.saveAndFlush(match);
+                MatchResponse broadcastResponse = matchMapper.toMatchResponse(saved, null, null, false);
 
                 WsGameEvent event = WsGameEvent.matchCompleted(
-                        match.getRoomCode(),
+                        roomCode,
                         "Match Complete! " + match.getResultSummary(),
-                        response
+                        broadcastResponse
                 );
-                messagingTemplate.convertAndSend("/topic/match/" + match.getRoomCode(), event);
-                activeRooms.remove(match.getRoomCode());
-                return;
+                event = new WsGameEvent(event.type(), event.roomCode(), event.message(), deliveryDto,
+                        event.matchState(), null, null, null, event.timestamp());
+                messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+                activeRooms.remove(roomCode);
+                return matchMapper.toMatchResponse(saved, callerUserId, callerGuestToken, false);
             }
         }
 
-        Match saved = matchRepository.save(match);
-        MatchResponse response = matchMapper.toMatchResponse(saved, null, false);
+        Match saved = matchRepository.saveAndFlush(match);
+        MatchResponse broadcastResponse = matchMapper.toMatchResponse(saved, null, null, false);
 
         WsGameEvent event = WsGameEvent.deliveryResolved(
-                match.getRoomCode(),
+                roomCode,
                 outcome.commentary(),
                 deliveryDto,
-                response
+                broadcastResponse
         );
-        messagingTemplate.convertAndSend("/topic/match/" + match.getRoomCode(), event);
+        messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+        return matchMapper.toMatchResponse(saved, callerUserId, callerGuestToken, false);
     }
 
     private void finalizeMultiplayerResult(Match match) {
@@ -279,26 +332,43 @@ public class MultiplayerGameManager {
             }
         }
 
-        updateStats(p1, p1.getResult() == MatchResultType.WON, p1.getResult() == MatchResultType.LOST, tied, p1.getFinalScore());
-        updateStats(p2, p2.getResult() == MatchResultType.WON, p2.getResult() == MatchResultType.LOST, tied, p2.getFinalScore());
+        updateStats(p1, p1.getResult() == MatchResultType.WON, p1.getResult() == MatchResultType.LOST, tied,
+                p1.getFinalScore(), p1.getWicketsLost(), p1.getBallsFaced());
+        updateStats(p2, p2.getResult() == MatchResultType.WON, p2.getResult() == MatchResultType.LOST, tied,
+                p2.getFinalScore(), p2.getWicketsLost(), p2.getBallsFaced());
     }
 
-    private void updateStats(MatchPlayer player, boolean won, boolean lost, boolean tied, int runs) {
+    private void updateStats(MatchPlayer player, boolean won, boolean lost, boolean tied, int runs, int wicketsLost, int ballsFaced) {
         if (player.getUser() != null) {
             PlayerStatistics stats = playerStatisticsRepository.findByUserId(player.getUser().getId())
                     .orElseGet(() -> new PlayerStatistics(player.getUser()));
-            stats.recordMatch(won, lost, tied, runs);
+            stats.recordMatch(won, lost, tied, runs, wicketsLost, ballsFaced);
             playerStatisticsRepository.save(stats);
         }
     }
 
     public void broadcastRoomUpdate(String roomCode, String message, MatchResponse matchResponse) {
-        WsGameEvent event = WsGameEvent.roomUpdate(roomCode, message, matchResponse);
-        messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+        String normalizedCode = MatchService.normalizeRoomCode(roomCode);
+        WsGameEvent event = WsGameEvent.roomUpdate(normalizedCode, message, matchResponse);
+        messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
+    }
+
+    public void broadcastMatchCompleted(String roomCode, String message, MatchResponse matchResponse) {
+        String normalizedCode = MatchService.normalizeRoomCode(roomCode);
+        activeRooms.remove(normalizedCode);
+        WsGameEvent event = WsGameEvent.matchCompleted(normalizedCode, message, matchResponse);
+        messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
+    }
+
+    public void broadcastError(String roomCode, String message, Long actorPlayerId) {
+        String normalizedCode = MatchService.normalizeRoomCode(roomCode);
+        WsGameEvent event = WsGameEvent.error(normalizedCode, message, actorPlayerId);
+        messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
     }
 
     public void broadcastEmojiReaction(String roomCode, String emoji, String sender) {
-        WsGameEvent event = WsGameEvent.emojiReaction(roomCode, emoji, sender);
-        messagingTemplate.convertAndSend("/topic/match/" + roomCode, event);
+        String normalizedCode = MatchService.normalizeRoomCode(roomCode);
+        WsGameEvent event = WsGameEvent.emojiReaction(normalizedCode, emoji, sender);
+        messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
     }
 }

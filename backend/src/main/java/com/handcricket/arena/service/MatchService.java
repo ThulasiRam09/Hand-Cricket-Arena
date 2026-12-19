@@ -59,8 +59,22 @@ public class MatchService {
 
     @Transactional
     public MatchResponse createMatch(CreateMatchRequest request, Long userId, String username) {
+        return createMatch(request, userId, username, request.guestToken());
+    }
+
+    @Transactional
+    public MatchResponse createMatch(CreateMatchRequest request, Long userId, String username, String guestToken) {
         User user = (userId != null) ? userRepository.findById(userId).orElse(null) : null;
-        String playerName = (user != null) ? user.getUsername() : (username != null ? username : "Player 1");
+        String requestedName = (request.playerName() != null && !request.playerName().trim().isEmpty())
+                ? request.playerName().trim()
+                : null;
+        String playerName = (user != null)
+                ? user.getUsername()
+                : (requestedName != null ? requestedName : (username != null ? username : "Player 1"));
+
+        String normalizedGuestToken = (user == null && guestToken != null && !guestToken.trim().isEmpty())
+                ? guestToken.trim()
+                : null;
 
         boolean isComputer = request.matchMode() == MatchMode.COMPUTER;
         String roomCode = generateRoomCode();
@@ -86,6 +100,7 @@ public class MatchService {
                     false,
                     userBatsFirst ? 1 : 2
             );
+            humanPlayer.setGuestToken(normalizedGuestToken);
             humanPlayer.setReady(true);
 
             MatchPlayer computerPlayer = new MatchPlayer(
@@ -110,49 +125,72 @@ public class MatchService {
             // Multiplayer room
             match.setStatus(MatchStatus.WAITING_FOR_PLAYERS);
             MatchPlayer hostPlayer = new MatchPlayer(match, user, playerName, false, 1);
+            hostPlayer.setGuestToken(normalizedGuestToken);
             hostPlayer.setReady(true);
             match.addPlayer(hostPlayer);
         }
 
-        Match savedMatch = matchRepository.save(match);
-        return matchMapper.toMatchResponse(savedMatch, userId, false);
+        Match savedMatch = matchRepository.saveAndFlush(match);
+        return matchMapper.toMatchResponse(savedMatch, userId, normalizedGuestToken, false);
     }
 
     @Transactional
     public MatchResponse joinMatch(String roomCode, Long userId, String username) {
-        Match match = matchRepository.findByRoomCode(roomCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Match room not found with code: " + roomCode));
+        return joinMatch(roomCode, userId, username, null);
+    }
 
-        if (match.getStatus() != MatchStatus.WAITING_FOR_PLAYERS) {
-            // If already in match, allow reconnection
-            if (userId != null && match.getPlayers().stream().anyMatch(p -> p.getUser() != null && userId.equals(p.getUser().getId()))) {
-                return matchMapper.toMatchResponse(match, userId, false);
-            }
-            throw new BadRequestException("Match room is no longer open for new players.");
-        }
+    @Transactional
+    public MatchResponse joinMatch(String roomCode, Long userId, String username, String guestToken) {
+        String normalizedCode = normalizeRoomCode(roomCode);
+        Match match = matchRepository.findByRoomCode(normalizedCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Match room not found with code: " + normalizedCode));
 
         User user = (userId != null) ? userRepository.findById(userId).orElse(null) : null;
-        String playerName = (user != null) ? user.getUsername() : (username != null ? username : "Player 2");
+        String normalizedGuestToken = (user == null && guestToken != null && !guestToken.trim().isEmpty())
+                ? guestToken.trim()
+                : null;
 
-        // Check if player already joined
-        boolean alreadyJoined = match.getPlayers().stream()
-                .anyMatch(p -> p.getUser() != null && user != null && p.getUser().getId().equals(user.getId()));
-
-        if (!alreadyJoined) {
-            MatchPlayer guestPlayer = new MatchPlayer(match, user, playerName, false, 2);
-            guestPlayer.setReady(true);
-            match.addPlayer(guestPlayer);
-            match.setStatus(MatchStatus.READY);
-            matchRepository.save(match);
+        boolean alreadyJoined = isPlayerInMatch(match, userId, normalizedGuestToken);
+        if (alreadyJoined) {
+            return matchMapper.toMatchResponse(match, userId, normalizedGuestToken, false);
         }
 
-        return matchMapper.toMatchResponse(match, userId, false);
+        if (match.getStatus() != MatchStatus.WAITING_FOR_PLAYERS || match.getPlayers().size() >= 2) {
+            throw new BadRequestException("Match room is full or no longer open for new players.");
+        }
+
+        String playerName = (user != null)
+                ? user.getUsername()
+                : (username != null && !username.trim().isEmpty() ? username.trim() : "Player 2");
+
+        MatchPlayer challenger = new MatchPlayer(match, user, playerName, false, 2);
+        challenger.setGuestToken(normalizedGuestToken);
+        challenger.setReady(true);
+        match.addPlayer(challenger);
+        match.setStatus(MatchStatus.READY);
+        Match saved = matchRepository.saveAndFlush(match);
+
+        return matchMapper.toMatchResponse(saved, userId, normalizedGuestToken, false);
     }
 
     @Transactional
     public MatchResponse startMultiplayerMatch(Long matchId, Long userId, Boolean hostBatsFirst) {
+        return startMultiplayerMatch(matchId, userId, null, hostBatsFirst);
+    }
+
+    @Transactional
+    public MatchResponse startMultiplayerMatch(Long matchId, Long userId, String guestToken, Boolean hostBatsFirst) {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
+
+        String normalizedGuestToken = (userId == null && guestToken != null && !guestToken.trim().isEmpty())
+                ? guestToken.trim()
+                : null;
+
+        // Idempotent: if already started, return current state cleanly
+        if (match.getStatus() == MatchStatus.IN_PROGRESS) {
+            return matchMapper.toMatchResponse(match, userId, normalizedGuestToken, false);
+        }
 
         if (match.getStatus() != MatchStatus.READY && match.getStatus() != MatchStatus.WAITING_FOR_PLAYERS) {
             throw new BadRequestException("Match cannot be started in status: " + match.getStatus());
@@ -180,8 +218,8 @@ public class MatchService {
         match.setCurrentInnings(1);
         match.setStartedAt(Instant.now());
 
-        Match saved = matchRepository.save(match);
-        return matchMapper.toMatchResponse(saved, userId, false);
+        Match saved = matchRepository.saveAndFlush(match);
+        return matchMapper.toMatchResponse(saved, userId, normalizedGuestToken, false);
     }
 
     @Transactional
@@ -366,16 +404,67 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchById(Long matchId, Long userId) {
+        return getMatchById(matchId, userId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchById(Long matchId, Long userId, String guestToken) {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
-        return matchMapper.toMatchResponse(match, userId, false);
+        return matchMapper.toMatchResponse(match, userId, guestToken, false);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId) {
-        Match match = matchRepository.findByRoomCode(roomCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Match not found with room code: " + roomCode));
-        return matchMapper.toMatchResponse(match, userId, false);
+        return getMatchByCode(roomCode, userId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken) {
+        String normalizedCode = normalizeRoomCode(roomCode);
+        Match match = matchRepository.findByRoomCode(normalizedCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with room code: " + normalizedCode));
+        return matchMapper.toMatchResponse(match, userId, guestToken, false);
+    }
+
+    @Transactional
+    public MatchResponse forfeitMatch(Long matchId, Long userId, String guestToken) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
+
+        if (match.getStatus() == MatchStatus.COMPLETED) {
+            return matchMapper.toMatchResponse(match, userId, guestToken, false);
+        }
+
+        MatchPlayer forfeiter = findMatchPlayer(match, userId, guestToken);
+        if (forfeiter == null) {
+            throw new GameException("You are not a player in this match.");
+        }
+
+        MatchPlayer winner = match.getPlayers().stream()
+                .filter(p -> !p.getId().equals(forfeiter.getId()))
+                .findFirst()
+                .orElse(null);
+
+        match.setStatus(MatchStatus.COMPLETED);
+        match.setCompletedAt(Instant.now());
+
+        if (winner != null) {
+            match.setResultSummary(winner.getPlayerName() + " won by forfeit (" + forfeiter.getPlayerName() + " exited).");
+            winner.setResult(MatchResultType.WON);
+            forfeiter.setResult(MatchResultType.LOST);
+            if (winner.getUser() != null) {
+                match.setWinner(winner.getUser());
+            }
+            updateStats(winner, true, false, false, winner.getFinalScore(), winner.getWicketsLost(), winner.getBallsFaced());
+            updateStats(forfeiter, false, true, false, forfeiter.getFinalScore(), forfeiter.getWicketsLost(), forfeiter.getBallsFaced());
+        } else {
+            match.setResultSummary(forfeiter.getPlayerName() + " forfeited the match.");
+            forfeiter.setResult(MatchResultType.LOST);
+        }
+
+        Match saved = matchRepository.saveAndFlush(match);
+        return matchMapper.toMatchResponse(saved, userId, guestToken, false);
     }
 
     @Transactional(readOnly = true)
@@ -383,6 +472,30 @@ public class MatchService {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
         return matchMapper.toScorecardResponse(match);
+    }
+
+    public boolean isPlayerInMatch(Match match, Long userId, String guestToken) {
+        return findMatchPlayer(match, userId, guestToken) != null;
+    }
+
+    public MatchPlayer findMatchPlayer(Match match, Long userId, String guestToken) {
+        if (userId != null) {
+            return match.getPlayers().stream()
+                    .filter(p -> p.getUser() != null && userId.equals(p.getUser().getId()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (guestToken != null && !guestToken.isBlank()) {
+            return match.getPlayers().stream()
+                    .filter(p -> guestToken.trim().equals(p.getGuestToken()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    public static String normalizeRoomCode(String roomCode) {
+        return roomCode == null ? "" : roomCode.trim().toUpperCase();
     }
 
     private String generateRoomCode() {

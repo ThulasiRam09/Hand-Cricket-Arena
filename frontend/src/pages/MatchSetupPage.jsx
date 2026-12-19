@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
-import { api } from '../services/api';
+import { api, saveMatchPlayerId } from '../services/api';
 import TossModal from '../components/TossModal';
 import AuthChoiceModal from '../components/AuthChoiceModal';
 import { Swords, Clock, Target, Play, ShieldAlert, Bot, Users, Zap } from 'lucide-react';
@@ -64,6 +64,9 @@ export default function MatchSetupPage() {
 
     try {
       const match = await api.createMatch(payload);
+      if (match?.players?.[0]?.id) {
+        saveMatchPlayerId(match.id, match.players[0].id);
+      }
       sound.playCheer();
 
       if (mode === 'COMPUTER') {

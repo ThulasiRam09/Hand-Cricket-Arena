@@ -74,6 +74,10 @@ public class MatchMapper {
     }
 
     public MatchResponse toMatchResponse(Match match, Long currentUserId, boolean opponentMoveLocked) {
+        return toMatchResponse(match, currentUserId, null, opponentMoveLocked);
+    }
+
+    public MatchResponse toMatchResponse(Match match, Long currentUserId, String guestToken, boolean opponentMoveLocked) {
         if (match == null) return null;
 
         List<MatchPlayerDto> playerDtos = match.getPlayers().stream()
@@ -132,9 +136,17 @@ public class MatchMapper {
                         currentUserId.equals(currentInnings.getBowlingPlayer().getUser().getId())) {
                     role = "BOWLING";
                 }
+            } else if (guestToken != null && !guestToken.isBlank()) {
+                if (currentInnings.getBattingPlayer() != null &&
+                        guestToken.equals(currentInnings.getBattingPlayer().getGuestToken())) {
+                    role = "BATTING";
+                } else if (currentInnings.getBowlingPlayer() != null &&
+                        guestToken.equals(currentInnings.getBowlingPlayer().getGuestToken())) {
+                    role = "BOWLING";
+                }
             } else {
-                // If single-player computer mode without login (guest)
-                if (match.getPlayers().size() == 2) {
+                // Single-player computer mode without login (guest)
+                if (match.getPlayers().size() == 2 && match.getPlayers().stream().anyMatch(MatchPlayer::isComputer)) {
                     MatchPlayer human = match.getPlayers().stream().filter(p -> !p.isComputer()).findFirst().orElse(null);
                     if (human != null && currentInnings.getBattingPlayer() != null && human.getId().equals(currentInnings.getBattingPlayer().getId())) {
                         role = "BATTING";

@@ -1,8 +1,10 @@
 package com.handcricket.arena.controller;
 
 import com.handcricket.arena.dto.*;
+import com.handcricket.arena.game.MatchMode;
 import com.handcricket.arena.security.UserPrincipal;
 import com.handcricket.arena.service.MatchService;
+import com.handcricket.arena.service.MultiplayerGameManager;
 import com.handcricket.arena.service.PlayerService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -18,10 +20,16 @@ import java.util.Map;
 public class MatchController {
 
     private final MatchService matchService;
+    private final MultiplayerGameManager multiplayerGameManager;
     private final PlayerService playerService;
 
-    public MatchController(MatchService matchService, PlayerService playerService) {
+    public MatchController(
+            MatchService matchService,
+            MultiplayerGameManager multiplayerGameManager,
+            PlayerService playerService
+    ) {
         this.matchService = matchService;
+        this.multiplayerGameManager = multiplayerGameManager;
         this.playerService = playerService;
     }
 
@@ -39,57 +47,76 @@ public class MatchController {
     @PostMapping
     public ResponseEntity<MatchResponse> createMatch(
             @Valid @RequestBody CreateMatchRequest request,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        String username = (principal != null) ? principal.getUsername() : "Guest Player";
+        String username = (principal != null)
+                ? principal.getUsername()
+                : (request.playerName() != null && !request.playerName().isBlank() ? request.playerName().trim() : "Guest Player");
+        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
 
-        MatchResponse response = matchService.createMatch(request, userId, username);
+        MatchResponse response = matchService.createMatch(request, userId, username, guestToken);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<MatchResponse> getMatch(
             @PathVariable Long id,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        MatchResponse response = matchService.getMatchById(id, userId);
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        MatchResponse response = matchService.getMatchById(id, userId, guestToken);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/code/{roomCode}")
     public ResponseEntity<MatchResponse> getMatchByRoomCode(
             @PathVariable String roomCode,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        MatchResponse response = matchService.getMatchByCode(roomCode, userId);
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        MatchResponse response = matchService.getMatchByCode(roomCode, userId, guestToken);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/join")
     public ResponseEntity<MatchResponse> joinMatchByCode(
             @Valid @RequestBody JoinMatchRequest request,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        String username = (principal != null) ? principal.getUsername() : "Guest Player";
+        String username = (principal != null)
+                ? principal.getUsername()
+                : (request.playerName() != null && !request.playerName().isBlank() ? request.playerName().trim() : "Guest Challenger");
+        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
 
-        MatchResponse response = matchService.joinMatch(request.roomCode(), userId, username);
+        MatchResponse response = matchService.joinMatch(request.roomCode(), userId, username, guestToken);
+        // Notify host immediately in the waiting room over WebSocket
+        MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
+        multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), username + " joined the match!", broadcast);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{id}/join")
     public ResponseEntity<MatchResponse> joinMatchById(
             @PathVariable Long id,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        String username = (principal != null) ? principal.getUsername() : "Guest Player";
+        String username = (principal != null) ? principal.getUsername() : "Guest Challenger";
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
 
-        MatchResponse match = matchService.getMatchById(id, userId);
-        MatchResponse response = matchService.joinMatch(match.roomCode(), userId, username);
+        MatchResponse match = matchService.getMatchById(id, userId, guestToken);
+        MatchResponse response = matchService.joinMatch(match.roomCode(), userId, username, guestToken);
+        MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
+        multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), username + " joined the match!", broadcast);
         return ResponseEntity.ok(response);
     }
 
@@ -97,10 +124,15 @@ public class MatchController {
     public ResponseEntity<MatchResponse> startMatch(
             @PathVariable Long id,
             @RequestParam(required = false, defaultValue = "true") Boolean hostBatsFirst,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
-        MatchResponse response = matchService.startMultiplayerMatch(id, userId, hostBatsFirst);
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        MatchResponse response = matchService.startMultiplayerMatch(id, userId, guestToken, hostBatsFirst);
+        // Broadcast match start so both players enter the live arena simultaneously
+        MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
+        multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), "Match started! Innings 1 is now LIVE!", broadcast);
         return ResponseEntity.ok(response);
     }
 
@@ -108,11 +140,59 @@ public class MatchController {
     public ResponseEntity<MoveResponse> submitMove(
             @PathVariable Long id,
             @Valid @RequestBody MoveRequest request,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
+        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
+        MatchResponse existing = matchService.getMatchById(id, userId, guestToken);
+
+        if (existing.matchMode() == MatchMode.MULTIPLAYER) {
+            MatchResponse updated = multiplayerGameManager.submitMultiplayerMove(existing.roomCode(), userId, guestToken, request);
+            InningsDto latestInn = updated.innings().stream()
+                    .filter(i -> i.inningsNumber() == updated.currentInnings())
+                    .findFirst()
+                    .orElse(null);
+            DeliveryDto lastDelivery = (latestInn != null && latestInn.deliveries() != null && !latestInn.deliveries().isEmpty())
+                    ? latestInn.deliveries().get(latestInn.deliveries().size() - 1)
+                    : null;
+            return ResponseEntity.ok(new MoveResponse(
+                    updated.id(),
+                    updated.currentInnings(),
+                    lastDelivery != null ? lastDelivery.deliveryNumber() : 0,
+                    lastDelivery != null ? lastDelivery.batterNumber() : request.number(),
+                    lastDelivery != null ? lastDelivery.opponentNumber() : 0,
+                    lastDelivery != null ? lastDelivery.runsScored() : 0,
+                    lastDelivery != null && lastDelivery.isWicket(),
+                    lastDelivery != null ? lastDelivery.commentary() : "Move locked in!",
+                    latestInn != null ? latestInn.oversNotation() : "0.0",
+                    latestInn != null ? latestInn.totalRuns() : 0,
+                    latestInn != null ? latestInn.wicketsLost() : 0,
+                    false,
+                    updated.status() == com.handcricket.arena.game.MatchStatus.COMPLETED,
+                    updated.resultSummary(),
+                    updated
+            ));
+        }
+
         MoveResponse response = matchService.submitMoveComputer(id, userId, request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{id}/forfeit")
+    public ResponseEntity<MatchResponse> forfeitMatch(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Long userId = (principal != null) ? principal.getId() : null;
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        MatchResponse completed = matchService.forfeitMatch(id, userId, guestToken);
+        if (completed.matchMode() == MatchMode.MULTIPLAYER) {
+            MatchResponse broadcast = matchService.getMatchByCode(completed.roomCode(), null, null);
+            multiplayerGameManager.broadcastMatchCompleted(completed.roomCode(), completed.resultSummary(), broadcast);
+        }
+        return ResponseEntity.ok(completed);
     }
 
     @GetMapping("/{id}/scorecard")
@@ -132,5 +212,12 @@ public class MatchController {
         }
         List<MatchSummaryDto> history = playerService.getUserMatches(principal.getId(), page, size);
         return ResponseEntity.ok(history);
+    }
+
+    private String resolveGuestToken(UserPrincipal principal, String bodyGuestToken, String headerGuestToken) {
+        if (principal != null) return null;
+        if (bodyGuestToken != null && !bodyGuestToken.isBlank()) return bodyGuestToken.trim();
+        if (headerGuestToken != null && !headerGuestToken.isBlank()) return headerGuestToken.trim();
+        return null;
     }
 }

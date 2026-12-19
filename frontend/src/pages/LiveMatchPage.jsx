@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+import { api, getSavedMatchPlayerId } from '../services/api';
 import { gameSocket } from '../services/websocket';
 import { sound } from '../utils/sound';
 import { guestStorage } from '../services/guestStorage';
@@ -40,11 +40,26 @@ export default function LiveMatchPage() {
   const [activeReactions, setActiveReactions] = useState([]);
 
   const prevInningsTotalRef = useRef(0);
+  const matchRef = useRef(null);
+  const myPlayerIdRef = useRef(null);
+
+  useEffect(() => {
+    matchRef.current = match;
+    if (match) {
+      const savedId = getSavedMatchPlayerId(match.id);
+      const matched = (savedId && match.players?.find(p => p.id === savedId))
+        || (user?.id && match.players?.find(p => p.userId === user.id))
+        || (match.matchMode === 'COMPUTER' && match.players?.find(p => !p.isComputer))
+        || null;
+      myPlayerIdRef.current = matched?.id ?? savedId ?? null;
+    }
+  }, [match, user?.id]);
 
   const saveGuestMatchIfFinished = useCallback((finishedMatch) => {
     if (isGuest && finishedMatch && finishedMatch.status === 'COMPLETED') {
-      const userPlayer = finishedMatch.players?.[0];
-      const oppPlayer = finishedMatch.players?.[1];
+      const myId = myPlayerIdRef.current || getSavedMatchPlayerId(finishedMatch.id);
+      const userPlayer = (myId && finishedMatch.players?.find(p => p.id === myId)) || finishedMatch.players?.[0];
+      const oppPlayer = finishedMatch.players?.find(p => p.id !== userPlayer?.id) || finishedMatch.players?.[1];
       guestStorage.recordMatch({
         matchId: finishedMatch.id,
         opponentName: oppPlayer?.playerName || 'Computer AI',
@@ -118,31 +133,45 @@ export default function LiveMatchPage() {
   useEffect(() => {
     if (!match?.roomCode || match?.matchMode !== 'MULTIPLAYER') return;
 
+    const handleDeliveryUpdate = (event) => {
+      if (event.delivery) {
+        const latestMatch = matchRef.current;
+        const currentInn = latestMatch?.innings?.find(i => i.inningsNumber === latestMatch?.currentInnings);
+        const runsBefore = currentInn?.totalRuns || 0;
+        const runsAfter = runsBefore + (event.delivery.runsScored || 0);
+
+        setInningsRunsBefore(runsBefore);
+        setCurrentInningsTotal(runsAfter);
+        setLatestDelivery(event.delivery);
+
+        if (event.delivery.isWicket) {
+          setScreenShake(true);
+          setTimeout(() => setScreenShake(false), 600);
+        }
+      }
+    };
+
     gameSocket.connect(
       match.roomCode,
       (event) => {
+        if (event.type === 'ERROR') {
+          setError(event.message || 'Move could not be processed.');
+          setMoveLocked(false);
+          setSubmitting(false);
+          return;
+        }
         if (event.type === 'MOVE_LOCKED') {
-          setOpponentLocked(true);
+          const myId = myPlayerIdRef.current;
+          if (!event.actorPlayerId || event.actorPlayerId !== myId) {
+            setOpponentLocked(true);
+          }
           setLatestAlertMessage(event.message);
         } else if (event.type === 'DELIVERY_RESOLVED') {
           setMoveLocked(false);
           setOpponentLocked(false);
           setSubmitting(false);
-
-          if (event.delivery) {
-            const currentInn = match?.innings?.find(i => i.inningsNumber === match?.currentInnings);
-            const runsBefore = currentInn?.totalRuns || 0;
-            const runsAfter = runsBefore + (event.delivery.runsScored || 0);
-
-            setInningsRunsBefore(runsBefore);
-            setCurrentInningsTotal(runsAfter);
-            setLatestDelivery(event.delivery);
-
-            if (event.delivery.isWicket) {
-              setScreenShake(true);
-              setTimeout(() => setScreenShake(false), 600);
-            }
-          }
+          setError('');
+          handleDeliveryUpdate(event);
           if (event.matchState) {
             setMatch(event.matchState);
           }
@@ -151,6 +180,8 @@ export default function LiveMatchPage() {
           setMoveLocked(false);
           setOpponentLocked(false);
           setSubmitting(false);
+          setError('');
+          handleDeliveryUpdate(event);
           setLatestAlertMessage(event.message);
           if (event.matchState) {
             setMatch(event.matchState);
@@ -160,6 +191,7 @@ export default function LiveMatchPage() {
           setMoveLocked(false);
           setOpponentLocked(false);
           setSubmitting(false);
+          handleDeliveryUpdate(event);
           if (event.matchState) {
             setMatch(event.matchState);
             saveGuestMatchIfFinished(event.matchState);
@@ -168,6 +200,8 @@ export default function LiveMatchPage() {
             navigate(`/match/${matchId}/result`);
           }, 2000);
         } else if (event.type === 'EMOJI_REACTION') {
+          const myName = user?.username || 'Player';
+          if (event.sender && event.sender === myName) return;
           sound.playClick();
           const reaction = {
             id: Date.now() + Math.random(),
@@ -189,7 +223,41 @@ export default function LiveMatchPage() {
     return () => {
       gameSocket.disconnect();
     };
-  }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished]);
+  }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished, user?.username]);
+
+  // Safety-net HTTP sync in multiplayer if waiting on opponent or WebSocket disconnected
+  useEffect(() => {
+    if (match?.matchMode !== 'MULTIPLAYER' || match?.status !== 'IN_PROGRESS') return;
+    if (!moveLocked && connected) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const prev = matchRef.current;
+        const fresh = await api.getMatch(matchId);
+        if (!fresh) return;
+        const prevInn = prev?.innings?.find(i => i.inningsNumber === prev?.currentInnings);
+        const freshInn = fresh?.innings?.find(i => i.inningsNumber === fresh?.currentInnings);
+        const prevBalls = prevInn?.deliveries?.length || 0;
+        const freshBalls = freshInn?.deliveries?.length || 0;
+
+        if (fresh.status === 'COMPLETED' || fresh.currentInnings !== prev?.currentInnings || freshBalls > prevBalls) {
+          setMoveLocked(false);
+          setOpponentLocked(false);
+          setSubmitting(false);
+          setMatch(fresh);
+          if (freshBalls > prevBalls && freshInn?.deliveries?.[freshBalls - 1]) {
+            setLatestDelivery(freshInn.deliveries[freshBalls - 1]);
+          }
+          if (fresh.status === 'COMPLETED') {
+            saveGuestMatchIfFinished(fresh);
+            navigate(`/match/${matchId}/result`);
+          }
+        }
+      } catch (_) {}
+    }, 2500);
+
+    return () => clearInterval(timer);
+  }, [match?.matchMode, match?.status, moveLocked, connected, matchId, navigate, saveGuestMatchIfFinished]);
 
   const handleSendEmoji = (emoji) => {
     const senderName = user?.username || 'Player';
@@ -227,10 +295,17 @@ export default function LiveMatchPage() {
     }
   };
 
-  const handleConfirmExit = () => {
+  const handleConfirmExit = async () => {
     setShowExitModal(false);
     sound.playClick();
-    if (isGuest && match) {
+    if (match?.matchMode === 'MULTIPLAYER' && match?.status === 'IN_PROGRESS') {
+      try {
+        const forfeited = await api.forfeitMatch(matchId);
+        saveGuestMatchIfFinished(forfeited);
+      } catch (err) {
+        console.warn('Forfeit API error:', err?.message);
+      }
+    } else if (isGuest && match) {
       guestStorage.recordMatch({
         matchId: match.id,
         opponentName: match.players?.[1]?.playerName || 'Opponent',
@@ -289,15 +364,37 @@ export default function LiveMatchPage() {
         setSubmitting(false);
       }
     } else {
-      // Multiplayer mode: STOMP move
+      // Multiplayer mode: STOMP move with automatic REST fallback if WebSocket isn't ready
       setMoveLocked(true);
       const currentInnings = match.innings?.find(i => i.inningsNumber === match.currentInnings);
       const deliveryIndex = (currentInnings?.deliveries?.length || 0) + 1;
       const sent = gameSocket.sendMove(match.roomCode, selectedNumber, deliveryIndex);
       if (!sent) {
-        setError('Lost connection to match room. Please refresh.');
-        setMoveLocked(false);
-        setSubmitting(false);
+        try {
+          const res = await api.submitMove(matchId, selectedNumber, deliveryIndex);
+          if (res?.matchState) {
+            setMatch(res.matchState);
+            const updatedInn = res.matchState.innings?.find(i => i.inningsNumber === res.matchState.currentInnings);
+            const prevBalls = currentInnings?.deliveries?.length || 0;
+            const newBalls = updatedInn?.deliveries?.length || 0;
+            if (res.matchState.status === 'COMPLETED' || res.matchState.currentInnings !== match.currentInnings || newBalls > prevBalls) {
+              setMoveLocked(false);
+              setOpponentLocked(false);
+              setSubmitting(false);
+              if (newBalls > prevBalls) {
+                setLatestDelivery(updatedInn.deliveries[newBalls - 1]);
+              }
+              if (res.matchState.status === 'COMPLETED') {
+                saveGuestMatchIfFinished(res.matchState);
+                setTimeout(() => navigate(`/match/${matchId}/result`), 2000);
+              }
+            }
+          }
+        } catch (err) {
+          setError(err.message || 'Failed to submit move.');
+          setMoveLocked(false);
+          setSubmitting(false);
+        }
       }
     }
   };
@@ -313,6 +410,25 @@ export default function LiveMatchPage() {
 
   const currentInnings = match?.innings?.find(i => i.inningsNumber === match?.currentInnings) || {};
   const deliveries = currentInnings?.deliveries || [];
+
+  // Derive accurate per-player role client-side so broadcast updates never flip roles
+  const savedPlayerId = match?.id ? getSavedMatchPlayerId(match.id) : null;
+  const myPlayer = (savedPlayerId && match?.players?.find(p => p.id === savedPlayerId))
+    || (user?.id && match?.players?.find(p => p.userId === user.id))
+    || (match?.matchMode === 'COMPUTER' && match?.players?.find(p => !p.isComputer))
+    || null;
+
+  let effectiveRole = match?.userBattingOrBowling || 'BATTING';
+  if (myPlayer && currentInnings) {
+    if (currentInnings.battingPlayerId === myPlayer.id) {
+      effectiveRole = 'BATTING';
+    } else if (currentInnings.bowlingPlayerId === myPlayer.id) {
+      effectiveRole = 'BOWLING';
+    } else if (match?.matchMode === 'MULTIPLAYER') {
+      effectiveRole = 'SPECTATOR';
+    }
+  }
+  const isSpectator = match?.matchMode === 'MULTIPLAYER' && effectiveRole === 'SPECTATOR';
 
   const currentScoreDesc = currentInnings
     ? `${currentInnings.battingPlayerName || 'Batter'}: ${currentInnings.totalRuns || 0}/${currentInnings.wicketsLost || 0} (${currentInnings.oversNotation || '0.0'} ov)`
@@ -445,18 +561,25 @@ export default function LiveMatchPage() {
       )}
 
       {/* Primary Scoreboard Component */}
-      <Scoreboard matchState={match} />
+      <Scoreboard matchState={match} deliveries={deliveries} />
 
       {/* Main Pitch & Action Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Columns: Pitch Outcome, Keypad, Timeline & Live Emoji Chat */}
         <div className="lg:col-span-2 space-y-6">
+          {isSpectator && (
+            <div className="p-3 rounded-xl bg-blue-950/70 border border-blue-700/50 text-sky-300 text-xs text-center font-semibold">
+              You are spectating this live multiplayer match. Controls are disabled.
+            </div>
+          )}
+
           {/* Number Keypad */}
           <Keypad
             onSelectNumber={handleSelectNumber}
-            disabled={submitting || match?.status !== 'IN_PROGRESS'}
+            disabled={submitting || isSpectator || match?.status !== 'IN_PROGRESS'}
             locked={moveLocked}
-            role={match?.userBattingOrBowling || 'BATTING'}
+            role={effectiveRole === 'SPECTATOR' ? 'BATTING' : effectiveRole}
+            resetKey={`${currentInnings?.inningsNumber || 1}-${deliveries.length}`}
           />
 
           {/* Real-time Emoji Chat with Opponent / Friend */}

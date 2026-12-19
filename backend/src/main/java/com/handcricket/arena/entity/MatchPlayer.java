@@ -22,6 +22,9 @@ public class MatchPlayer {
     @Column(name = "player_name", nullable = false, length = 100)
     private String playerName;
 
+    @Column(name = "guest_token", length = 120)
+    private String guestToken;
+
     @Column(name = "is_computer", nullable = false)
     private boolean computer = false;
 
@@ -86,6 +89,14 @@ public class MatchPlayer {
 
     public void setPlayerName(String playerName) {
         this.playerName = playerName;
+    }
+
+    public String getGuestToken() {
+        return guestToken;
+    }
+
+    public void setGuestToken(String guestToken) {
+        this.guestToken = guestToken;
     }
 
     public boolean isComputer() {

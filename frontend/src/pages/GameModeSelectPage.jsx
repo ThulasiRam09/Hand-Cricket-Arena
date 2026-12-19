@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
-import { api } from '../services/api';
+import { api, saveMatchPlayerId } from '../services/api';
 import { Bot, Users, ArrowRight, AlertCircle, Zap } from 'lucide-react';
 import AuthChoiceModal from '../components/AuthChoiceModal';
 
@@ -55,6 +55,10 @@ export default function GameModeSelectPage() {
     setJoining(true);
     try {
       const match = await api.joinMatch({ roomCode: cleanCode });
+      const joinedPlayer = match?.players?.[1] || match?.players?.[0];
+      if (joinedPlayer?.id) {
+        saveMatchPlayerId(match.id, joinedPlayer.id);
+      }
       sound.playCheer();
       navigate(`/room/${cleanCode}`);
     } catch (err) {
@@ -64,13 +68,28 @@ export default function GameModeSelectPage() {
     }
   };
 
-  const handleAuthModalProceed = () => {
+  const handleAuthModalProceed = async () => {
     if (targetAction === 'COMPUTER') {
       navigate('/setup?mode=COMPUTER');
     } else if (targetAction === 'CREATE_ROOM') {
       navigate('/setup?mode=MULTIPLAYER');
     } else if (targetAction === 'JOIN_ROOM' && joinCode.trim()) {
-      navigate(`/room/${joinCode.trim().toUpperCase()}`);
+      const cleanCode = joinCode.trim().toUpperCase();
+      setJoining(true);
+      setJoinError('');
+      try {
+        const match = await api.joinMatch({ roomCode: cleanCode });
+        const joinedPlayer = match?.players?.[1] || match?.players?.[0];
+        if (joinedPlayer?.id) {
+          saveMatchPlayerId(match.id, joinedPlayer.id);
+        }
+        sound.playCheer();
+        navigate(`/room/${cleanCode}`);
+      } catch (err) {
+        setJoinError(err.message || 'Room not found or game already in progress.');
+      } finally {
+        setJoining(false);
+      }
     }
   };
 

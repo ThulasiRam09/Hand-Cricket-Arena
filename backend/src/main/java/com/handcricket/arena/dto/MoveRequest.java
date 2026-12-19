@@ -10,6 +10,10 @@ public record MoveRequest(
         @Max(value = 10, message = "Selected number cannot be greater than 10")
         Integer number,
 
-        Integer clientDeliveryIndex
+        Integer clientDeliveryIndex,
+        String guestToken
 ) {
+    public MoveRequest(Integer number, Integer clientDeliveryIndex) {
+        this(number, clientDeliveryIndex, null);
+    }
 }

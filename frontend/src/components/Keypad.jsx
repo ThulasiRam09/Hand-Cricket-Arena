@@ -2,8 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { sound } from '../utils/sound';
 import { Lock, Zap } from 'lucide-react';
 
-export default function Keypad({ onSelectNumber, disabled, locked, role }) {
+export default function Keypad({ onSelectNumber, disabled, locked, role, resetKey }) {
   const [selectedNum, setSelectedNum] = useState(null);
+
+  // Clear highlight when a new delivery begins
+  useEffect(() => {
+    if (!locked) {
+      setSelectedNum(null);
+    }
+  }, [resetKey, locked]);
 
   // Keyboard shortcut support: keys 1-9 and 0 (for 10)
   useEffect(() => {
@@ -131,7 +138,9 @@ export default function Keypad({ onSelectNumber, disabled, locked, role }) {
       <div className="mt-4 flex items-center justify-center space-x-2 text-xs font-semibold text-slate-300">
         {selectedNum ? (
           <>
-            <span className="text-slate-400">Batter locked in with</span>
+            <span className="text-slate-400">
+              {role === 'BOWLING' ? 'Bowler locked in with' : 'Batter locked in with'}
+            </span>
             <span className="font-scoreboard text-2xl text-orange-400 animate-scoreBump" key={selectedNum}>{selectedNum}</span>
             <span className="text-slate-400">— good luck!</span>
           </>

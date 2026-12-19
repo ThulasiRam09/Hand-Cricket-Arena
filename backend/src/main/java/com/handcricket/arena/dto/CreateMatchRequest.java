@@ -14,6 +14,18 @@ public record CreateMatchRequest(
         Integer oversLimit,
         Integer wicketsLimit,
         Boolean userBatsFirst,
-        String computerStrategy
+        String computerStrategy,
+        String playerName,
+        String guestToken
 ) {
+    public CreateMatchRequest(
+            MatchMode matchMode,
+            FormatType formatType,
+            Integer oversLimit,
+            Integer wicketsLimit,
+            Boolean userBatsFirst,
+            String computerStrategy
+    ) {
+        this(matchMode, formatType, oversLimit, wicketsLimit, userBatsFirst, computerStrategy, null, null);
+    }
 }

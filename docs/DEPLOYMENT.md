@@ -63,7 +63,7 @@ This guide walks you through deploying **HandCricket Arena** to production using
    | `SPRING_DATASOURCE_DRIVER` | `org.postgresql.Driver` |
    | `SPRING_JPA_DATABASE_PLATFORM` | `org.hibernate.dialect.PostgreSQLDialect` |
    | `JWT_SECRET` | `404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970` |
-   | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,https://<your-app>.vercel.app` |
+   | `CORS_ALLOWED_ORIGINS` | `http://localhost:4000,http://localhost:5173,https://*.vercel.app,https://<your-app>.vercel.app` |
 5. Click **Deploy Web Service**.
 6. Render will generate a URL: `https://handcricket-arena-backend.onrender.com`.
 
