@@ -85,7 +85,7 @@ public class ChatAndVoiceWebSocketController {
         String guestTokenFromPayload = payload != null && payload.get("guestToken") instanceof String s ? s : null;
         String guestToken = extractGuestToken(userId, guestTokenFromPayload, headerAccessor);
 
-        Match match = matchRepository.findByRoomCode(normalizedCode).orElse(null);
+        Match match = matchRepository.findByRoomCodeWithPlayers(normalizedCode).orElse(null);
         if (match == null) return;
 
         MatchPlayer sender = matchService.findMatchPlayer(match, userId, guestToken);

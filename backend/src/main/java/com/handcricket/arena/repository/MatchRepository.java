@@ -17,6 +17,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     Optional<Match> findByRoomCode(String roomCode);
 
+    @Query("SELECT DISTINCT m FROM Match m LEFT JOIN FETCH m.players p LEFT JOIN FETCH p.user WHERE UPPER(m.roomCode) = UPPER(:roomCode)")
+    Optional<Match> findByRoomCodeWithPlayers(@Param("roomCode") String roomCode);
+
     List<Match> findByStatus(MatchStatus status);
 
     @Query("SELECT DISTINCT m FROM Match m JOIN m.players p WHERE p.user.id = :userId ORDER BY m.createdAt DESC")

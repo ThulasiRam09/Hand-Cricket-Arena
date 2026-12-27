@@ -42,7 +42,7 @@ public class MatchWebSocketEventListener {
         Map<String, Object> attrs = accessor.getSessionAttributes();
         String guestToken = attrs != null && attrs.get(WebSocketConfig.GUEST_TOKEN_ATTR) instanceof String s ? s : null;
 
-        Match match = matchRepository.findByRoomCode(roomCode).orElse(null);
+        Match match = matchRepository.findByRoomCodeWithPlayers(roomCode).orElse(null);
         if (match == null) return;
         MatchPlayer player = multiplayerGameManager.resolvePlayer(match, userId, guestToken);
         if (player == null) return;

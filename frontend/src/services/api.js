@@ -133,6 +133,13 @@ export const api = {
   }),
   leaveRoom: (code) => request(`/rooms/${encodeURIComponent((code || '').trim().toUpperCase())}/leave`, { method: 'POST' }),
   getRoomChat: (code) => request(`/rooms/${encodeURIComponent((code || '').trim().toUpperCase())}/chat`),
+  sendRoomChat: (code, content) => {
+    const guest = getCurrentGuestPayload();
+    return request(`/rooms/${encodeURIComponent((code || '').trim().toUpperCase())}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ content, ...(guest.guestToken ? { guestToken: guest.guestToken } : {}) })
+    });
+  },
   inviteFriendToRoom: (code, friendId) => request(`/rooms/${encodeURIComponent((code || '').trim().toUpperCase())}/invite`, {
     method: 'POST', body: JSON.stringify({ friendId })
   }),

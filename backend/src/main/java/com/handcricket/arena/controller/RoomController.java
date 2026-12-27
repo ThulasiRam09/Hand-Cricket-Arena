@@ -226,6 +226,19 @@ public class RoomController {
         return ResponseEntity.ok(chatService.getRoomMessages(roomCode, userId, guestToken));
     }
 
+    @PostMapping("/{roomCode}/chat")
+    public ResponseEntity<?> sendChatMessageHttp(
+            @PathVariable String roomCode,
+            @RequestBody Map<String, String> body,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        String guestToken = resolveGuestToken(principal, body != null ? body.get("guestToken") : null, guestIdHeader);
+        String content = body != null ? body.get("content") : "";
+        return ResponseEntity.ok(chatService.sendUserMessage(roomCode, userId, guestToken, content));
+    }
+
     private String resolveGuestToken(UserPrincipal principal, String bodyToken, String headerToken) {
         if (principal != null) return null;
         if (bodyToken != null && !bodyToken.isBlank()) return bodyToken.trim();

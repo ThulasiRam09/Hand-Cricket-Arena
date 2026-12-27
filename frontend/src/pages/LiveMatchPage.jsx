@@ -290,7 +290,10 @@ export default function LiveMatchPage() {
         setTimeout(() => setChatError(''), 3000);
         return;
       }
-      setChatMessages((prev) => [...prev.slice(-99), msg]);
+      setChatMessages((prev) => {
+        if (msg?.id && prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev.slice(-99), msg];
+      });
       if (socialTab !== 'CHAT') setUnreadChat((u) => u + 1);
     });
 
@@ -336,11 +339,24 @@ export default function LiveMatchPage() {
     return () => clearInterval(timer);
   }, [match?.matchMode, match?.status, moveLocked, connected, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce]);
 
-  const handleSendChat = (text) => {
+  const handleSendChat = async (text) => {
     if (!match?.roomCode) return;
     setChatError('');
     const sent = gameSocket.sendChatMessage(match.roomCode, text);
-    if (!sent) setChatError('Chat reconnecting... try again in a second.');
+    if (!sent) {
+      try {
+        const msg = await api.sendRoomChat(match.roomCode, text);
+        if (msg) {
+          setChatMessages((prev) => {
+            if (msg.id && prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev.slice(-99), msg];
+          });
+        }
+      } catch (err) {
+        setChatError(err.message || 'Could not send message right now.');
+        setTimeout(() => setChatError(''), 3000);
+      }
+    }
   };
 
   const handleSendEmoji = (emoji) => {

@@ -389,7 +389,7 @@ public class MultiplayerGameManager {
         ScheduledFuture<?> pending = session.disconnectTimers.remove(matchPlayerId);
         if (pending != null) pending.cancel(false);
         if (session.disconnectedPlayerIds.remove(matchPlayerId)) {
-            matchRepository.findByRoomCode(code).ifPresent(match -> {
+            matchRepository.findByRoomCodeWithPlayers(code).ifPresent(match -> {
                 match.getPlayers().stream()
                         .filter(p -> p.getId().equals(matchPlayerId))
                         .findFirst()
@@ -405,7 +405,7 @@ public class MultiplayerGameManager {
         RoomSession session = activeRooms.get(code);
         if (session == null) return;
 
-        matchRepository.findByRoomCode(code).ifPresent(match -> {
+        matchRepository.findByRoomCodeWithPlayers(code).ifPresent(match -> {
             if (match.getStatus() != MatchStatus.IN_PROGRESS) return;
             MatchPlayer p = match.getPlayers().stream().filter(mp -> mp.getId().equals(matchPlayerId)).findFirst().orElse(null);
             if (p == null) return;
