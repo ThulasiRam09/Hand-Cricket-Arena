@@ -33,6 +33,24 @@ public class Match {
     @Column(name = "wickets_limit")
     private Integer wicketsLimit;
 
+    @Column(name = "innings_count", nullable = false)
+    private int inningsCount = 2;
+
+    @Column(name = "ai_difficulty", length = 20)
+    private String aiDifficulty;
+
+    @Column(name = "voice_chat_enabled", nullable = false)
+    private boolean voiceChatEnabled = true;
+
+    @Column(name = "toss_winner_player_id")
+    private Long tossWinnerPlayerId;
+
+    @Column(name = "toss_decision", length = 10)
+    private String tossDecision;
+
+    @Column(name = "rematch_parent_match_id")
+    private Long rematchParentMatchId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private MatchStatus status = MatchStatus.WAITING_FOR_PLAYERS;
@@ -46,6 +64,9 @@ public class Match {
 
     @Column(name = "result_summary", length = 255)
     private String resultSummary;
+
+    @Column(name = "room_expires_at")
+    private Instant roomExpiresAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -71,6 +92,8 @@ public class Match {
         this.formatType = formatType;
         this.oversLimit = oversLimit;
         this.wicketsLimit = wicketsLimit;
+        this.inningsCount = 2;
+        this.voiceChatEnabled = true;
         this.status = (matchMode == MatchMode.COMPUTER) ? MatchStatus.IN_PROGRESS : MatchStatus.WAITING_FOR_PLAYERS;
         this.currentInnings = 1;
         this.createdAt = Instant.now();
@@ -79,131 +102,75 @@ public class Match {
         }
     }
 
-    public Long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public String getRoomCode() { return roomCode; }
+    public void setRoomCode(String roomCode) { this.roomCode = roomCode; }
 
-    public String getRoomCode() {
-        return roomCode;
-    }
+    public MatchMode getMatchMode() { return matchMode; }
+    public void setMatchMode(MatchMode matchMode) { this.matchMode = matchMode; }
 
-    public void setRoomCode(String roomCode) {
-        this.roomCode = roomCode;
-    }
+    public FormatType getFormatType() { return formatType; }
+    public void setFormatType(FormatType formatType) { this.formatType = formatType; }
 
-    public MatchMode getMatchMode() {
-        return matchMode;
-    }
+    public Integer getOversLimit() { return oversLimit; }
+    public void setOversLimit(Integer oversLimit) { this.oversLimit = oversLimit; }
 
-    public void setMatchMode(MatchMode matchMode) {
-        this.matchMode = matchMode;
-    }
+    public Integer getWicketsLimit() { return wicketsLimit; }
+    public void setWicketsLimit(Integer wicketsLimit) { this.wicketsLimit = wicketsLimit; }
 
-    public FormatType getFormatType() {
-        return formatType;
-    }
+    public int getInningsCount() { return inningsCount; }
+    public void setInningsCount(int inningsCount) { this.inningsCount = inningsCount; }
 
-    public void setFormatType(FormatType formatType) {
-        this.formatType = formatType;
-    }
+    public String getAiDifficulty() { return aiDifficulty; }
+    public void setAiDifficulty(String aiDifficulty) { this.aiDifficulty = aiDifficulty; }
 
-    public Integer getOversLimit() {
-        return oversLimit;
-    }
+    public boolean isVoiceChatEnabled() { return voiceChatEnabled; }
+    public void setVoiceChatEnabled(boolean voiceChatEnabled) { this.voiceChatEnabled = voiceChatEnabled; }
 
-    public void setOversLimit(Integer oversLimit) {
-        this.oversLimit = oversLimit;
-    }
+    public Long getTossWinnerPlayerId() { return tossWinnerPlayerId; }
+    public void setTossWinnerPlayerId(Long tossWinnerPlayerId) { this.tossWinnerPlayerId = tossWinnerPlayerId; }
 
-    public Integer getWicketsLimit() {
-        return wicketsLimit;
-    }
+    public String getTossDecision() { return tossDecision; }
+    public void setTossDecision(String tossDecision) { this.tossDecision = tossDecision; }
 
-    public void setWicketsLimit(Integer wicketsLimit) {
-        this.wicketsLimit = wicketsLimit;
-    }
+    public Long getRematchParentMatchId() { return rematchParentMatchId; }
+    public void setRematchParentMatchId(Long rematchParentMatchId) { this.rematchParentMatchId = rematchParentMatchId; }
 
-    public MatchStatus getStatus() {
-        return status;
-    }
+    public MatchStatus getStatus() { return status; }
+    public void setStatus(MatchStatus status) { this.status = status; }
 
-    public void setStatus(MatchStatus status) {
-        this.status = status;
-    }
+    public Integer getCurrentInnings() { return currentInnings; }
+    public void setCurrentInnings(Integer currentInnings) { this.currentInnings = currentInnings; }
 
-    public Integer getCurrentInnings() {
-        return currentInnings;
-    }
+    public User getWinner() { return winner; }
+    public void setWinner(User winner) { this.winner = winner; }
 
-    public void setCurrentInnings(Integer currentInnings) {
-        this.currentInnings = currentInnings;
-    }
+    public String getResultSummary() { return resultSummary; }
+    public void setResultSummary(String resultSummary) { this.resultSummary = resultSummary; }
 
-    public User getWinner() {
-        return winner;
-    }
+    public Instant getRoomExpiresAt() { return roomExpiresAt; }
+    public void setRoomExpiresAt(Instant roomExpiresAt) { this.roomExpiresAt = roomExpiresAt; }
 
-    public void setWinner(User winner) {
-        this.winner = winner;
-    }
+    public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 
-    public String getResultSummary() {
-        return resultSummary;
-    }
+    public Instant getStartedAt() { return startedAt; }
+    public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
 
-    public void setResultSummary(String resultSummary) {
-        this.resultSummary = resultSummary;
-    }
+    public Instant getCompletedAt() { return completedAt; }
+    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
 
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Instant getStartedAt() {
-        return startedAt;
-    }
-
-    public void setStartedAt(Instant startedAt) {
-        this.startedAt = startedAt;
-    }
-
-    public Instant getCompletedAt() {
-        return completedAt;
-    }
-
-    public void setCompletedAt(Instant completedAt) {
-        this.completedAt = completedAt;
-    }
-
-    public List<MatchPlayer> getPlayers() {
-        return players;
-    }
-
-    public void setPlayers(List<MatchPlayer> players) {
-        this.players = players;
-    }
-
+    public List<MatchPlayer> getPlayers() { return players; }
+    public void setPlayers(List<MatchPlayer> players) { this.players = players; }
     public void addPlayer(MatchPlayer player) {
         players.add(player);
         player.setMatch(this);
     }
 
-    public List<Innings> getInnings() {
-        return innings;
-    }
-
-    public void setInnings(List<Innings> innings) {
-        this.innings = innings;
-    }
-
+    public List<Innings> getInnings() { return innings; }
+    public void setInnings(List<Innings> innings) { this.innings = innings; }
     public void addInnings(Innings inn) {
         innings.add(inn);
         inn.setMatch(this);

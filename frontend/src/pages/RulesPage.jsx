@@ -143,7 +143,7 @@ export default function RulesPage() {
                 <span>Registered Account (Multi-Device)</span>
               </div>
               <p>
-                Sign in with your email or 1-click Google/Yahoo. You can log in on multiple phones, PCs, or tablets. Your career records, trophies, and leaderboard ranking are automatically synchronized across all your devices.
+                Sign in with your email or 1-click Google (Gmail). You can log in on multiple phones, PCs, or tablets. Your career records, trophies, and leaderboard ranking are automatically synchronized across all your devices.
               </p>
             </div>
 

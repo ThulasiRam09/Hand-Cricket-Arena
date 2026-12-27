@@ -16,7 +16,10 @@ public record CreateMatchRequest(
         Boolean userBatsFirst,
         String computerStrategy,
         String playerName,
-        String guestToken
+        String guestToken,
+        Integer inningsCount,
+        String aiDifficulty,
+        Boolean voiceChatEnabled
 ) {
     public CreateMatchRequest(
             MatchMode matchMode,
@@ -26,6 +29,19 @@ public record CreateMatchRequest(
             Boolean userBatsFirst,
             String computerStrategy
     ) {
-        this(matchMode, formatType, oversLimit, wicketsLimit, userBatsFirst, computerStrategy, null, null);
+        this(matchMode, formatType, oversLimit, wicketsLimit, userBatsFirst, computerStrategy, null, null, 2, null, true);
+    }
+
+    public CreateMatchRequest(
+            MatchMode matchMode,
+            FormatType formatType,
+            Integer oversLimit,
+            Integer wicketsLimit,
+            Boolean userBatsFirst,
+            String computerStrategy,
+            String playerName,
+            String guestToken
+    ) {
+        this(matchMode, formatType, oversLimit, wicketsLimit, userBatsFirst, computerStrategy, playerName, guestToken, 2, null, true);
     }
 }

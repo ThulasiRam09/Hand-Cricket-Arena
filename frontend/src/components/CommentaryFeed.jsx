@@ -1,70 +1,93 @@
-import React, { useRef, useEffect } from 'react';
-import { MessageSquare, AlertCircle, Sparkles, Flame, Info } from 'lucide-react';
+import React, { useRef, useEffect, useState } from 'react';
+import { MessageSquare, Flame, Sparkles, Maximize2, Minimize2 } from 'lucide-react';
 
-export default function CommentaryFeed({ deliveries = [], latestEventMessage }) {
+export default function CommentaryFeed({ deliveries = [], events = [], latestEventMessage, smartHint }) {
   const feedRef = useRef(null);
+  const [expanded, setExpanded] = useState(false);
 
+  // Newest items first — scroll smoothly to TOP when new balls arrive
   useEffect(() => {
-    const feed = feedRef.current;
-    if (feed) {
-      feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
+    if (feedRef.current) {
+      feedRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [deliveries, latestEventMessage]);
+  }, [deliveries.length, latestEventMessage]);
 
   const items = [...deliveries].reverse();
+  const visibleItems = expanded ? items : items.slice(0, 12);
+  const notableEvents = (events || []).filter((e) =>
+    ['HALF_CENTURY', 'CENTURY', 'MILESTONE_REACHED', 'OVER_COMPLETED', 'INNINGS_COMPLETED', 'TARGET_REACHED', 'MATCH_TIED'].includes(e.eventType)
+  ).slice(0, 3);
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 h-72 flex flex-col">
-      <div className="flex items-center space-x-2 border-b border-blue-800/40 pb-2.5 mb-3">
-        <MessageSquare className="w-4 h-4 text-sky-400" />
-        <h3 className="text-sm font-bold uppercase tracking-wider text-white">Live Commentary</h3>
-        <span className="ml-auto flex items-center space-x-1 text-[10px] font-bold uppercase tracking-widest text-sky-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
-          On Air
+    <div className={`glass-panel rounded-2xl p-3 sm:p-3.5 flex flex-col ${expanded ? 'max-h-[420px]' : 'h-[260px] lg:h-[310px]'}`}>
+      <div className="flex items-center gap-2 border-b border-white/10 pb-2 mb-2 shrink-0">
+        <MessageSquare className="w-3.5 h-3.5 text-[#00CFEA]" />
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">Live Commentary</h3>
+        <span className="ml-auto flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-[#00CFEA]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#00CFEA] animate-pulse" />
+          ON AIR
         </span>
+        {items.length > 4 && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-label={expanded ? 'Compact commentary' : 'Expand commentary'}
+            className="text-slate-400 hover:text-white cursor-pointer"
+          >
+            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+        )}
       </div>
 
-      <div ref={feedRef} className="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
-        {latestEventMessage && (
-          <div className="bg-sky-500/10 border border-sky-500/30 rounded-lg p-2.5 text-sky-200 flex items-start space-x-2 animate-slideUp">
-            <Sparkles className="w-4 h-4 text-orange-400 flex-shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold text-sky-300">Match Alert: </span>
-              {latestEventMessage}
-            </div>
+      <div ref={feedRef} className="flex-1 overflow-y-auto space-y-1.5 pr-1 text-[11px]">
+        {smartHint && (
+          <div className="rounded-xl px-2.5 py-1.5 bg-[#FF7A1A]/15 border border-[#FF7A1A]/45 text-[#FF9D42] font-bold">
+            Next: {smartHint}
           </div>
         )}
 
-        {items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-slate-400 text-center">
-            <div className="w-12 h-12 rounded-full border-2 border-dashed border-blue-800/60 flex items-center justify-center mb-3 animate-floatY">
-              <MessageSquare className="w-5 h-5 text-blue-700" />
-            </div>
-            Waiting for bowler to begin the delivery stride...
+        {latestEventMessage && (
+          <div className="rounded-xl px-2.5 py-1.5 bg-[#00CFEA]/12 border border-[#00CFEA]/35 text-slate-100 flex items-start gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#FF7A1A] shrink-0 mt-0.5" />
+            <span>{latestEventMessage}</span>
+          </div>
+        )}
+
+        {notableEvents.map((ev) => (
+          <div key={ev.id || `${ev.eventType}-${ev.sequenceNumber}`} className="rounded-xl px-2.5 py-1.5 bg-[#FF7A1A]/12 border border-[#FF7A1A]/35 text-slate-100">
+            <span className="font-extrabold uppercase text-[#FF7A1A] mr-1.5">{ev.title}</span>
+            <span>{ev.message}</span>
+          </div>
+        ))}
+
+        {visibleItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-8 text-slate-400 text-center">
+            <MessageSquare className="w-6 h-6 text-[#00CFEA]/40 mb-2" />
+            Waiting for the first delivery...
           </div>
         ) : (
-          items.map((d, idx) => (
+          visibleItems.map((d) => (
             <div
-              key={`${d.deliveryNumber}-${idx}`}
-              className={`p-2.5 rounded-lg border transition ${
+              key={`${d.deliveryNumber}-${d.createdAt || ''}`}
+              className={`p-2 rounded-xl border ${
                 d.isWicket
-                  ? 'bg-red-950/40 border-red-800/50 text-red-200 animate-wicket'
-                  : d.runsScored === 6 || d.runsScored === 10
-                    ? 'bg-amber-950/30 border-amber-800/50 text-amber-100 animate-sixPop'
-                    : 'bg-blue-950/40 border-blue-900/40 text-slate-200 animate-slideUp'
+                  ? 'bg-red-500/12 border-red-400/40 text-red-100'
+                  : d.runsScored >= 6
+                    ? 'bg-[#FF7A1A]/12 border-[#FF7A1A]/40 text-white'
+                    : 'bg-white/5 border-white/10 text-slate-200'
               }`}
             >
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-scoreboard font-bold text-sky-400 flex items-center space-x-1">
-                  {d.isWicket ? <Flame className="w-3 h-3 text-red-400" /> : <span className="w-1.5 h-1.5 rounded-full bg-sky-400 inline-block" />}
+              <div className="flex items-center justify-between mb-0.5">
+                <span className="font-scoreboard font-bold text-[#00CFEA] flex items-center gap-1">
+                  {d.isWicket && <Flame className="w-3 h-3 text-red-400" />}
                   Ball {d.deliveryNumber}
                 </span>
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Batter: <strong className="text-white">{d.batterNumber}</strong> | Bowler: <strong className="text-white">{d.opponentNumber}</strong>
+                <span className="text-[10px] font-semibold text-slate-400">
+                  Bat <strong className="text-[#FF7A1A]">{d.batterNumber}</strong> · Bowl <strong className="text-[#00CFEA]">{d.opponentNumber}</strong>
                 </span>
               </div>
-              <p className="leading-relaxed">
-                {d.commentary || (d.isWicket ? 'OUT! Batter is dismissed!' : `${d.runsScored} runs added to the total.`)}
+              <p className="leading-snug">
+                {d.commentary || (d.isWicket ? 'OUT! Batter dismissed!' : `${d.runsScored} runs scored.`)}
               </p>
             </div>
           ))

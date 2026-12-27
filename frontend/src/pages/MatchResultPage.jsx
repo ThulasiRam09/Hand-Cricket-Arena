@@ -1,43 +1,124 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { api } from '../services/api';
+import { api, getSavedMatchPlayerId } from '../services/api';
+import { gameSocket } from '../services/websocket';
+import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
-import { Trophy, RotateCcw, Home, Award, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trophy, RotateCcw, Home, ChevronDown, ChevronUp, Share2, Check, Flame, BrainCircuit, Clock } from 'lucide-react';
+
+const VICTORY_BADGES = {
+  LAST_BALL_WIN: { label: 'Last-Ball Thriller!', color: 'from-[#FF7A1A] to-red-500' },
+  CHASE_WIN: { label: 'Successful Chase!', color: 'from-[#00CFEA] to-[#FF7A1A]' },
+  WICKETS_WIN: { label: 'Victory By Wickets', color: 'from-[#00CFEA] to-[#00AFC8]' },
+  RUNS_WIN: { label: 'Victory By Runs', color: 'from-[#FF7A1A] to-[#FF9D42]' },
+  TIE: { label: 'Epic Match Tie!', color: 'from-[#00CFEA] via-white to-[#FF7A1A]' },
+  SINGLE_INNINGS: { label: 'Innings Complete', color: 'from-[#00CFEA] to-[#FF7A1A]' },
+  FORFEIT_WIN: { label: 'Victory By Forfeit', color: 'from-[#FF7A1A] to-[#F05A00]' },
+};
+
+function formatDuration(startIso, endIso) {
+  if (!startIso || !endIso) return null;
+  const secs = Math.max(1, Math.round((new Date(endIso) - new Date(startIso)) / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
 
 export default function MatchResultPage() {
   const { matchId } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [scorecard, setScorecard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showFullScorecard, setShowFullScorecard] = useState(true);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [rematchState, setRematchState] = useState({ status: 'IDLE', requesterName: '', message: '' });
 
   useEffect(() => {
-    async function loadScorecard() {
-      try {
-        const data = await api.getScorecard(matchId);
+    let active = true;
+    api.getScorecard(matchId)
+      .then((data) => {
+        if (!active) return;
         setScorecard(data);
-
-        if (typeof window !== 'undefined') {
-          sound.playCheer();
-          try {
+        sound.playCheer();
+        try {
+          const reduced = document.documentElement.classList.contains('reduce-motion');
+          if (!reduced) {
             confetti({
-              particleCount: 100,
-              spread: 80,
-              colors: ['#2563EB', '#06B6D4', '#F97316', '#FBBF24', '#38BDF8'],
-              origin: { y: 0.6 }
+              particleCount: 110,
+              spread: 85,
+              colors: ['#FF7A1A', '#00CFEA', '#FFFFFF', '#FF9D42'],
+              origin: { y: 0.55 },
             });
-          } catch (_) {}
-        }
-      } catch (err) {
-        console.error('Failed to load scorecard:', err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadScorecard();
+          }
+        } catch (_) {}
+      })
+      .catch((err) => console.error('Failed to load scorecard:', err))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [matchId]);
+
+  // Listen for live rematch offers/responses in multiplayer
+  useEffect(() => {
+    if (!scorecard?.roomCode || scorecard?.matchMode !== 'MULTIPLAYER') return undefined;
+    const savedId = getSavedMatchPlayerId(scorecard.matchId);
+    const myId = savedId || (user?.id && scorecard.players?.find((p) => p.userId === user.id)?.id);
+
+    gameSocket.connect(scorecard.roomCode, (event) => {
+      if (event.type === 'REMATCH_OFFERED') {
+        if (event.actorPlayerId && myId && event.actorPlayerId === myId) {
+          setRematchState({ status: 'SENT', requesterName: 'You', message: 'Waiting for opponent to accept...' });
+        } else {
+          setRematchState({
+            status: 'INCOMING',
+            requesterName: event.extra?.requesterName || 'Opponent',
+            message: event.message || 'Opponent requested a rematch!',
+          });
+        }
+      } else if (event.type === 'REMATCH_ACCEPTED' && event.extra?.newRoomCode) {
+        sound.playCheer();
+        navigate(`/room/${event.extra.newRoomCode}`);
+      } else if (event.type === 'REMATCH_DECLINED') {
+        setRematchState({ status: 'DECLINED', requesterName: '', message: event.message || 'Rematch declined.' });
+      }
+    });
+    return () => gameSocket.disconnect();
+  }, [scorecard?.roomCode, scorecard?.matchMode, scorecard?.matchId, scorecard?.players, user?.id, navigate]);
+
+  const handleRequestRematch = async () => {
+    sound.playClick();
+    try {
+      const res = await api.requestRematch(matchId);
+      if (res?.status === 'ACCEPTED' && res.newRoomCode) {
+        navigate(`/room/${res.newRoomCode}`);
+      } else {
+        setRematchState({ status: 'SENT', requesterName: 'You', message: 'Rematch request sent! Waiting for opponent...' });
+      }
+    } catch (err) {
+      setRematchState({ status: 'DECLINED', requesterName: '', message: err.message || 'Could not request rematch.' });
+    }
+  };
+
+  const handleRespondRematch = async (accept) => {
+    sound.playClick();
+    try {
+      const res = await api.respondRematch(matchId, accept);
+      if (accept && res?.newRoomCode) navigate(`/room/${res.newRoomCode}`);
+      else setRematchState({ status: 'DECLINED', requesterName: '', message: 'You declined the rematch.' });
+    } catch (_) {}
+  };
+
+  const handleShareResult = () => {
+    if (!scorecard) return;
+    sound.playClick();
+    const text = `HandCricket Arena Match #${scorecard.matchId}: ${scorecard.resultSummary || 'Match Complete!'}`;
+    navigator.clipboard.writeText(`${text} — ${window.location.href}`).then(() => {
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    }).catch(() => {});
+  };
 
   if (loading) {
     return (
@@ -51,169 +132,205 @@ export default function MatchResultPage() {
   const {
     winnerName,
     resultSummary,
+    victoryType,
     matchMode,
-    formatType,
-    oversLimit,
-    wicketsLimit,
+    aiDifficulty,
+    startedAt,
+    completedAt,
     players = [],
-    innings = []
+    innings = [],
+    milestones = [],
   } = scorecard || {};
 
-  // Find winning player from players list
-  const winningPlayer = players.find(p => p.result === 'WON');
-
-  // Parse winner directly from result summary if needed (e.g. "Computer AI won by 9 wickets!")
-  let parsedWinner = null;
-  if (resultSummary) {
-    if (resultSummary.includes(' won by ')) {
-      parsedWinner = resultSummary.split(' won by ')[0].trim();
-    } else if (resultSummary.includes(' won!')) {
-      parsedWinner = resultSummary.split(' won!')[0].trim();
-    } else if (resultSummary.includes(' won ')) {
-      parsedWinner = resultSummary.split(' won ')[0].trim();
-    }
-  }
-
-  const effectiveWinner = winnerName || winningPlayer?.playerName || parsedWinner;
-  const isTied = !effectiveWinner || resultSummary?.toLowerCase().includes('tied');
-
-  const inn1 = innings.find(i => i.inningsNumber === 1);
-  const inn2 = innings.find(i => i.inningsNumber === 2);
+  const winningPlayer = players.find((p) => p.result === 'WON');
+  const effectiveWinner = winnerName || winningPlayer?.playerName;
+  const isTied = victoryType === 'TIE' || resultSummary?.toLowerCase().includes('tied');
+  const badge = VICTORY_BADGES[victoryType] || VICTORY_BADGES.RUNS_WIN;
+  const duration = formatDuration(startedAt, completedAt);
+  const inn1 = innings.find((i) => i.inningsNumber === 1);
+  const inn2 = innings.find((i) => i.inningsNumber === 2);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 sm:py-16">
-      {/* Victory Celebration Header */}
-      <div className="glass-panel-glow rounded-3xl p-6 sm:p-10 text-center mb-8 border border-blue-500/30 relative overflow-hidden">
-        {/* Background glow orbs */}
-        <div className="absolute top-0 left-1/4 w-64 h-32 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-56 h-28 bg-orange-500/12 rounded-full blur-3xl pointer-events-none" />
+    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-6">
+      {/* Victory Celebration Card */}
+      <div className="glass-panel-glow rounded-3xl p-6 sm:p-9 text-center relative overflow-hidden">
+        <div className="absolute top-0 left-1/4 w-64 h-32 bg-[#00CFEA]/18 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-56 h-28 bg-[#FF7A1A]/18 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative">
-          <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-orange-500 via-amber-400 to-yellow-300 flex items-center justify-center text-4xl shadow-xl shadow-orange-950/80 mx-auto mb-4 animate-bounce-short">
+        <div className="relative space-y-3">
+          <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-3xl gradient-orange-cyan flex items-center justify-center text-4xl shadow-xl mx-auto keep-white">
             {isTied ? '🤝' : '🏆'}
           </div>
 
-          <div className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-1">
-            Match Completed
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className={`px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-gradient-to-r ${badge.color} text-white`}>
+              {badge.label}
+            </span>
+            {duration && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/10 text-slate-200">
+                <Clock className="w-3 h-3 text-[#00CFEA]" /> {duration}
+              </span>
+            )}
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-display uppercase tracking-wide text-white font-bold mb-3">
+          <h1 className="text-3xl sm:text-5xl font-display font-extrabold text-white">
             {!isTied && effectiveWinner ? (
-              <span className="bg-gradient-to-r from-sky-300 via-blue-200 to-orange-400 bg-clip-text text-transparent">
-                {effectiveWinner} Wins!
-              </span>
+              <span className="gradient-text-arena">{effectiveWinner} Wins!</span>
             ) : (
-              <span className="text-amber-300">Match Tied!</span>
+              <span className="text-[#00CFEA]">Match Tied!</span>
             )}
           </h1>
 
-          <p className="text-base sm:text-lg text-slate-200 font-semibold max-w-xl mx-auto mb-8">
+          <p className="text-sm sm:text-base text-slate-200 font-semibold max-w-xl mx-auto">
             {resultSummary || 'Epic hand cricket clash concluded.'}
           </p>
 
-          {/* Play Again & Home CTAs */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          {/* Rematch Notification Bar for Friends */}
+          {matchMode === 'MULTIPLAYER' && rematchState.status === 'INCOMING' && (
+            <div className="max-w-md mx-auto p-3.5 rounded-2xl bg-[#FF7A1A]/18 border border-[#FF7A1A]/60 space-y-2.5">
+              <div className="text-xs font-bold text-white">{rematchState.message}</div>
+              <div className="flex justify-center gap-2">
+                <button type="button" onClick={() => handleRespondRematch(true)} className="btn-primary-orange px-4 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer">
+                  Accept Rematch
+                </button>
+                <button type="button" onClick={() => handleRespondRematch(false)} className="neu-btn px-4 py-1.5 rounded-xl text-xs font-bold text-slate-300 cursor-pointer">
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
+          {matchMode === 'MULTIPLAYER' && (rematchState.status === 'SENT' || rematchState.status === 'DECLINED') && (
+            <p className="text-xs font-bold text-[#00CFEA]">{rematchState.message}</p>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3">
+            {matchMode === 'MULTIPLAYER' ? (
+              <button
+                type="button"
+                onClick={handleRequestRematch}
+                disabled={rematchState.status === 'SENT'}
+                className="btn-primary-orange px-6 py-2.5 rounded-2xl font-extrabold text-sm flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>{rematchState.status === 'SENT' ? 'Rematch Sent...' : 'Request Rematch'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { sound.playClick(); navigate('/ai-arena'); }}
+                className="btn-primary-orange px-6 py-2.5 rounded-2xl font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Play Again</span>
+              </button>
+            )}
+
+            {matchMode === 'COMPUTER' && (
+              <Link
+                to="/ai-insights"
+                onClick={() => sound.playClick()}
+                className="btn-secondary-cyan px-5 py-2.5 rounded-2xl font-extrabold text-sm flex items-center gap-2"
+              >
+                <BrainCircuit className="w-4 h-4" />
+                <span>AI Insights{aiDifficulty ? ` (${aiDifficulty})` : ''}</span>
+              </Link>
+            )}
+
             <button
-              onClick={() => {
-                sound.playClick();
-                navigate('/setup');
-              }}
-              className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/70 transition-all hover:scale-105 active:scale-95 flex items-center space-x-2"
+              type="button"
+              onClick={handleShareResult}
+              className="neu-btn px-5 py-2.5 rounded-2xl font-bold text-sm text-[#00CFEA] flex items-center gap-2 cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
+              {copiedShare ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+              <span>{copiedShare ? 'Copied!' : 'Share'}</span>
             </button>
 
             <Link
               to="/leaderboard"
-              onClick={() => sound.playClick()}
-              className="px-6 py-3 rounded-xl font-bold text-sm bg-blue-950/60 border border-blue-700/50 hover:border-sky-500/50 text-white transition flex items-center space-x-2"
+              className="neu-btn px-5 py-2.5 rounded-2xl font-bold text-sm text-white flex items-center gap-2"
             >
-              <Trophy className="w-4 h-4 text-amber-400" />
-              <span>Leaderboard</span>
+              <Trophy className="w-4 h-4 text-[#FF7A1A]" />
+              <span>Ranks</span>
             </Link>
 
             <Link
-              to="/"
-              onClick={() => sound.playClick()}
-              className="px-6 py-3 rounded-xl font-semibold text-sm glass-panel border border-blue-900/40 text-slate-300 hover:text-white transition flex items-center space-x-2"
+              to="/dashboard"
+              className="neu-btn px-5 py-2.5 rounded-2xl font-bold text-sm text-slate-300 hover:text-white flex items-center gap-2"
             >
               <Home className="w-4 h-4" />
-              <span>Home</span>
+              <span>Dashboard</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Two-Innings Score Comparison Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
-        {/* Innings 1 Card */}
-        <div className="glass-panel rounded-2xl p-5 border border-blue-800/40">
-          <div className="flex items-center justify-between border-b border-blue-800/40 pb-3 mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-sky-400">1st Innings</span>
-            <span className="text-xs font-scoreboard text-slate-400">Overs: {inn1?.oversNotation || '0.0'}</span>
+      {/* Milestones Achieved */}
+      {milestones.length > 0 && (
+        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-[#FF7A1A] mb-3 flex items-center gap-1.5">
+            <Flame className="w-4 h-4" /> Milestones Achieved
           </div>
-
-          <div className="text-base font-bold text-white mb-1">
-            {inn1?.battingPlayerName || 'Team 1'}
-          </div>
-
-          <div className="font-scoreboard text-4xl font-bold mb-2">
-            <span className="text-sky-300">{inn1?.totalRuns || 0}</span>
-            <span className="text-slate-500 text-2xl"> / </span>
-            <span className="text-orange-400">{inn1?.wicketsLost || 0}</span>
-          </div>
-
-          <div className="text-xs text-slate-400">
-            Bowled by <strong className="text-white">{inn1?.bowlingPlayerName}</strong> ({inn1?.ballsFaced || 0} balls)
+          <div className="flex flex-wrap gap-2.5">
+            {milestones.map((m) => (
+              <div key={m.id || `${m.inningsNumber}-${m.milestoneRuns}`} className="neu-inset rounded-xl px-3.5 py-2 border border-[#FF7A1A]/35 text-xs">
+                <span className="font-scoreboard text-lg font-extrabold text-[#FF7A1A] mr-2">{m.milestoneRuns}</span>
+                <span className="font-bold text-white">{m.playerName}</span>
+                <span className="text-slate-400 ml-1.5">({m.ballsAtMilestone} balls)</span>
+              </div>
+            ))}
           </div>
         </div>
+      )}
 
-        {/* Innings 2 Card */}
-        <div className="glass-panel rounded-2xl p-5 border border-orange-800/40">
-          <div className="flex items-center justify-between border-b border-orange-800/40 pb-3 mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-orange-400">2nd Innings (Chase)</span>
-            <span className="text-xs font-scoreboard text-slate-400">Overs: {inn2?.oversNotation || '0.0'}</span>
+      {/* Innings Comparison Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {[
+          { inn: inn1, label: '1st Innings', border: 'border-[#00CFEA]/35', scoreColor: 'text-[#00CFEA]' },
+          { inn: inn2, label: '2nd Innings (Chase)', border: 'border-[#FF7A1A]/35', scoreColor: 'text-[#FF7A1A]' },
+        ].filter(({ inn }) => Boolean(inn)).map(({ inn, label, border, scoreColor }) => (
+          <div key={label} className={`glass-panel rounded-2xl p-5 border ${border}`}>
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5 mb-3">
+              <span className={`text-xs font-bold uppercase tracking-wider ${scoreColor}`}>{label}</span>
+              <span className="text-xs font-scoreboard text-slate-400">Overs: {inn.oversNotation || '0.0'}</span>
+            </div>
+            <div className="text-base font-bold text-white mb-1">{inn.battingPlayerName}</div>
+            <div className="font-scoreboard text-4xl font-extrabold mb-2">
+              <span className={scoreColor}>{inn.totalRuns || 0}</span>
+              <span className="text-slate-500 text-2xl"> / </span>
+              <span className="text-white">{inn.wicketsLost || 0}</span>
+            </div>
+            <div className="text-xs text-slate-400">
+              {inn.inningsNumber === 2 && inn.targetRuns
+                ? <>Target <strong className="text-[#FF7A1A]">{inn.targetRuns}</strong> ({inn.ballsFaced || 0} balls)</>
+                : <>Bowled by <strong className="text-white">{inn.bowlingPlayerName}</strong> ({inn.ballsFaced || 0} balls)</>}
+            </div>
           </div>
-
-          <div className="text-base font-bold text-white mb-1">
-            {inn2?.battingPlayerName || 'Team 2'}
-          </div>
-
-          <div className="font-scoreboard text-4xl font-bold mb-2">
-            <span className="text-amber-300">{inn2?.totalRuns || 0}</span>
-            <span className="text-slate-500 text-2xl"> / </span>
-            <span className="text-orange-400">{inn2?.wicketsLost || 0}</span>
-          </div>
-
-          <div className="text-xs text-slate-400">
-            Target was <strong className="text-orange-400 font-scoreboard font-bold">{inn2?.targetRuns || 0}</strong> ({inn2?.ballsFaced || 0} balls faced)
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* Full Ball-by-Ball Scorecard Dropdown */}
-      <div className="glass-panel rounded-2xl overflow-hidden mb-8 border border-blue-900/40">
+      {/* Full Ball-by-Ball Scorecard */}
+      <div className="glass-panel rounded-2xl overflow-hidden">
         <button
-          onClick={() => setShowFullScorecard(!showFullScorecard)}
-          className="w-full p-4 flex items-center justify-between text-sm font-bold uppercase tracking-wider text-white hover:bg-blue-900/20 transition"
+          type="button"
+          onClick={() => setShowFullScorecard((v) => !v)}
+          className="w-full p-4 flex items-center justify-between text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white hover:bg-white/5 transition cursor-pointer"
         >
           <span>Complete Ball-by-Ball Scorecard</span>
-          {showFullScorecard ? <ChevronUp className="w-5 h-5 text-sky-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
+          {showFullScorecard ? <ChevronUp className="w-5 h-5 text-[#00CFEA]" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
         </button>
 
         {showFullScorecard && (
-          <div className="p-4 pt-0 space-y-6">
+          <div className="p-4 pt-0 space-y-5">
             {[inn1, inn2].filter(Boolean).map((inn, idx) => (
-              <div key={idx} className="border-t border-blue-900/50 pt-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">
-                  Innings {inn.inningsNumber}: {inn.battingPlayerName} batting ({inn.totalRuns}/{inn.wicketsLost} in {inn.oversNotation} ov)
+              <div key={idx} className="border-t border-white/10 pt-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#00CFEA] mb-2">
+                  Innings {inn.inningsNumber}: {inn.battingPlayerName} ({inn.totalRuns}/{inn.wicketsLost} in {inn.oversNotation} ov)
                 </h4>
-
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-blue-900/60 text-slate-400 font-semibold uppercase tracking-wider">
+                      <tr className="border-b border-white/10 text-slate-400 font-semibold uppercase tracking-wider">
                         <th className="py-2 px-3">Ball #</th>
                         <th className="py-2 px-3">Batter</th>
                         <th className="py-2 px-3">Bowler</th>
@@ -221,23 +338,17 @@ export default function MatchResultPage() {
                         <th className="py-2 px-3">Commentary</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-blue-950/80">
+                    <tbody className="divide-y divide-white/5">
                       {inn.deliveries?.map((d, dIdx) => (
-                        <tr key={dIdx} className={d.isWicket ? 'bg-red-950/25' : 'hover:bg-blue-950/40'}>
-                          <td className="py-2 px-3 font-scoreboard font-bold text-sky-400">#{d.deliveryNumber}</td>
-                          <td className="py-2 px-3 font-scoreboard font-bold text-white">{d.batterNumber}</td>
-                          <td className="py-2 px-3 font-scoreboard font-bold text-slate-300">{d.opponentNumber}</td>
+                        <tr key={dIdx} className={d.isWicket ? 'bg-red-500/10' : 'hover:bg-white/5'}>
+                          <td className="py-2 px-3 font-scoreboard font-bold text-[#00CFEA]">#{d.deliveryNumber}</td>
+                          <td className="py-2 px-3 font-scoreboard font-bold text-[#FF7A1A]">{d.batterNumber}</td>
+                          <td className="py-2 px-3 font-scoreboard font-bold text-[#00CFEA]">{d.opponentNumber}</td>
                           <td className="py-2 px-3">
                             {d.isWicket ? (
-                              <span className="px-2 py-0.5 rounded font-bold bg-red-600/30 text-red-300 border border-red-500/50">
-                                WICKET
-                              </span>
+                              <span className="px-2 py-0.5 rounded font-bold bg-red-500/25 text-red-200 border border-red-400/50">WICKET</span>
                             ) : (
-                              <span className={`font-scoreboard font-bold ${
-                                d.runsScored >= 6 ? 'text-orange-400' :
-                                d.runsScored >= 4 ? 'text-amber-400' :
-                                'text-sky-300'
-                              }`}>
+                              <span className={`font-scoreboard font-bold ${d.runsScored >= 6 ? 'text-[#FF7A1A]' : 'text-[#00CFEA]'}`}>
                                 {d.runsScored} {d.runsScored === 1 ? 'run' : 'runs'}
                               </span>
                             )}

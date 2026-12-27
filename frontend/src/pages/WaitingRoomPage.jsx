@@ -5,7 +5,7 @@ import { api, getSavedMatchPlayerId, saveMatchPlayerId } from '../services/api';
 import { gameSocket } from '../services/websocket';
 import { sound } from '../utils/sound';
 import AuthChoiceModal from '../components/AuthChoiceModal';
-import { Copy, Check, Play, ShieldAlert, Wifi, WifiOff, Link2, UserPlus } from 'lucide-react';
+import { Copy, Check, Play, ShieldAlert, Wifi, WifiOff, Link2, UserPlus, Coins, Radio } from 'lucide-react';
 
 export default function WaitingRoomPage() {
   const { roomCode } = useParams();
@@ -20,9 +20,29 @@ export default function WaitingRoomPage() {
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [tossing, setTossing] = useState(false);
   const [hostBatsFirst, setHostBatsFirst] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [error, setError] = useState('');
+  const [tossNotice, setTossNotice] = useState('');
+  const [friends, setFriends] = useState([]);
+  const [invitedIds, setInvitedIds] = useState([]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      api.getFriends().then((f) => setFriends(Array.isArray(f) ? f : [])).catch(() => {});
+    }
+  }, [isAuthenticated]);
+
+  const handleInviteFriend = async (friendId) => {
+    sound.playClick();
+    try {
+      await api.inviteFriendToRoom(normalizedCode, friendId);
+      setInvitedIds((prev) => [...prev, friendId]);
+    } catch (err) {
+      setError(err.message || 'Could not send invite.');
+    }
+  };
 
   const loadRoom = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
@@ -50,7 +70,13 @@ export default function WaitingRoomPage() {
         if (event.type === 'ERROR') {
           setError(event.message || 'Room error occurred.');
           setStarting(false);
+          setTossing(false);
           return;
+        }
+        if (event.type === 'TOSS_RESULT') {
+          setTossing(false);
+          setTossNotice(event.message || 'Toss completed!');
+          sound.playCheer();
         }
         if (event.matchState) {
           setMatch(event.matchState);
@@ -65,11 +91,7 @@ export default function WaitingRoomPage() {
       (isConnected) => setConnected(isConnected)
     );
 
-    // Lightweight polling safety net while waiting in lobby
-    const pollInterval = setInterval(() => {
-      loadRoom(false);
-    }, 3000);
-
+    const pollInterval = setInterval(() => loadRoom(false), 3000);
     return () => {
       clearInterval(pollInterval);
       gameSocket.disconnect();
@@ -85,8 +107,7 @@ export default function WaitingRoomPage() {
 
   const handleCopyInviteLink = () => {
     sound.playClick();
-    const link = `${window.location.origin}/room/${normalizedCode}`;
-    navigator.clipboard.writeText(link);
+    navigator.clipboard.writeText(`${window.location.origin}/room/${normalizedCode}`);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -100,11 +121,9 @@ export default function WaitingRoomPage() {
       const token = localStorage.getItem('hca_token');
       const isGuestLocal = localStorage.getItem('hca_is_guest') === 'true';
       const joinedPlayer = (token && !isGuestLocal && user?.id)
-        ? updated.players?.find(p => p.userId === user.id)
+        ? updated.players?.find((p) => p.userId === user.id)
         : (updated.players?.[1] || updated.players?.[0]);
-      if (joinedPlayer?.id) {
-        saveMatchPlayerId(updated.id, joinedPlayer.id);
-      }
+      if (joinedPlayer?.id) saveMatchPlayerId(updated.id, joinedPlayer.id);
       sound.playCheer();
     } catch (err) {
       setError(err.message || 'Could not join this room.');
@@ -120,6 +139,34 @@ export default function WaitingRoomPage() {
       return;
     }
     performJoinRoom();
+  };
+
+  const handleFlipToss = async () => {
+    sound.playClick();
+    setTossing(true);
+    setError('');
+    try {
+      const updated = await api.performToss(normalizedCode);
+      setMatch(updated);
+    } catch (err) {
+      setError(err.message || 'Could not flip coin toss.');
+    } finally {
+      setTossing(false);
+    }
+  };
+
+  const handleTossDecision = async (decision) => {
+    sound.playClick();
+    setStarting(true);
+    setError('');
+    try {
+      const started = await api.submitTossDecision(normalizedCode, decision);
+      sound.playCheer();
+      navigate(`/match/${started.id}`);
+    } catch (err) {
+      setError(err.message || 'Could not submit toss decision.');
+      setStarting(false);
+    }
   };
 
   const handleStartMatch = async () => {
@@ -151,24 +198,19 @@ export default function WaitingRoomPage() {
   const player2 = players[1];
   const savedPlayerId = match?.id ? getSavedMatchPlayerId(match.id) : null;
 
-  const isPlayer1 = Boolean(
-    player1 && (
-      (savedPlayerId && savedPlayerId === player1.id) ||
-      (user?.id && player1.userId && user.id === player1.userId)
-    )
-  );
-  const isPlayer2 = Boolean(
-    player2 && (
-      (savedPlayerId && savedPlayerId === player2.id) ||
-      (user?.id && player2.userId && user.id === player2.userId)
-    )
-  );
+  const myPlayer = (savedPlayerId && players.find((p) => p.id === savedPlayerId))
+    || (user?.id && players.find((p) => p.userId === user.id))
+    || null;
+  const isPlayer1 = Boolean(player1 && myPlayer?.id === player1.id);
+  const isPlayer2 = Boolean(player2 && myPlayer?.id === player2.id);
   const isHost = isPlayer1;
   const isInRoom = isPlayer1 || isPlayer2;
   const canJoinThisRoom = !isInRoom && !player2 && match?.status === 'WAITING_FOR_PLAYERS';
+  const tossWinner = match?.tossWinnerPlayerId ? players.find((p) => p.id === match.tossWinnerPlayerId) : null;
+  const iWonToss = Boolean(tossWinner && myPlayer && tossWinner.id === myPlayer.id);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12 sm:py-16">
+    <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-5">
       <AuthChoiceModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
@@ -179,176 +221,213 @@ export default function WaitingRoomPage() {
         }}
       />
 
-      <div className="text-center mb-8">
+      <div className="text-center">
         <div className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold mb-3 border ${
-          connected
-            ? 'bg-blue-950/70 border-blue-700/50 text-sky-300'
-            : 'bg-orange-950/60 border-orange-800/50 text-orange-300'
+          connected ? 'bg-[#00CFEA]/15 border-[#00CFEA]/45 text-[#00CFEA]' : 'bg-[#FF7A1A]/15 border-[#FF7A1A]/45 text-[#FF9D42]'
         }`}>
-          {connected ? (
-            <><Wifi className="w-3.5 h-3.5" /><span>Live Multiplayer Connected</span></>
-          ) : (
-            <><WifiOff className="w-3.5 h-3.5" /><span>Connecting Live Server (Auto-Sync Active)...</span></>
-          )}
+          {connected ? <><Wifi className="w-3.5 h-3.5" /><span>Live Lobby Connected</span></> : <><WifiOff className="w-3.5 h-3.5" /><span>Syncing Lobby...</span></>}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
-          Match Waiting Room
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-400 mt-1">
-          Share this room code or invite link with your friend to jump into live battle
+        <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-white">Friends Arena Lobby</h1>
+        <p className="text-xs sm:text-sm text-slate-300 mt-1">
+          {match?.formatType === 'OVERS' ? `${match.oversLimit} Overs` : `${match?.wicketsLimit} Wickets`} · {match?.inningsCount === 1 ? 'Single Innings' : 'Two Innings'}
+          {' · '}
+          <span className="inline-flex items-center gap-1 text-[#00CFEA]">
+            <Radio className="w-3 h-3" /> Voice {match?.voiceChatEnabled !== false ? 'Enabled' : 'Off'}
+          </span>
         </p>
       </div>
 
       {error && (
-        <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-800/60 text-red-200 text-xs flex items-center space-x-2">
-          <ShieldAlert className="w-4 h-4 flex-shrink-0 text-red-400" />
+        <div className="p-3.5 rounded-2xl bg-red-500/15 border border-red-400/50 text-red-200 text-xs flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 shrink-0 text-red-400" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Room Code Card */}
-      <div className="glass-panel-glow rounded-3xl p-6 sm:p-8 text-center mb-8 border border-blue-500/35">
-        <div className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-2">
-          Your Private Room Code
+      {tossNotice && (
+        <div className="p-3 rounded-2xl bg-[#FF7A1A]/15 border border-[#FF7A1A]/50 text-[#FF9D42] text-xs font-bold text-center">
+          🪙 {tossNotice}
         </div>
-        <div className="font-scoreboard text-4xl sm:text-5xl font-bold tracking-widest bg-gradient-to-r from-sky-400 via-blue-300 to-orange-400 bg-clip-text text-transparent mb-5 select-all">
+      )}
+
+      {/* Room Code Card */}
+      <div className="glass-panel-glow rounded-3xl p-6 text-center">
+        <div className="text-[11px] font-bold uppercase tracking-widest text-[#00CFEA] mb-1.5">Private Room Code</div>
+        <div className="font-scoreboard text-4xl sm:text-5xl font-extrabold tracking-widest gradient-text-arena mb-4 select-all">
           {normalizedCode}
         </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
+            type="button"
             onClick={handleCopyCode}
-            className={`inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 ${
-              copied
-                ? 'bg-blue-600/30 border border-blue-500/60 text-sky-300'
-                : 'bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/50 text-orange-300 hover:text-orange-200'
-            }`}
+            className="neu-btn inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-[#FF9D42] cursor-pointer"
           >
-            {copied ? <Check className="w-4 h-4 text-sky-400" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? 'Room Code Copied!' : 'Copy Code'}</span>
+            {copied ? <Check className="w-4 h-4 text-[#00CFEA]" /> : <Copy className="w-4 h-4" />}
+            <span>{copied ? 'Code Copied!' : 'Copy Code'}</span>
           </button>
-
           <button
+            type="button"
             onClick={handleCopyInviteLink}
-            className={`inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 ${
-              copiedLink
-                ? 'bg-blue-600/30 border border-blue-500/60 text-sky-300'
-                : 'bg-blue-900/50 hover:bg-blue-800/60 border border-blue-700/60 text-sky-200'
-            }`}
+            className="neu-btn inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-[#00CFEA] cursor-pointer"
           >
-            {copiedLink ? <Check className="w-4 h-4 text-sky-400" /> : <Link2 className="w-4 h-4" />}
-            <span>{copiedLink ? 'Invite Link Copied!' : 'Copy Invite Link'}</span>
+            {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+            <span>{copiedLink ? 'Link Copied!' : 'Copy Invite Link'}</span>
           </button>
         </div>
       </div>
 
       {/* Players Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-        {/* Player 1 (Host) */}
-        <div className="glass-panel rounded-2xl p-5 border border-blue-800/40">
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600/30 to-indigo-600/20 border border-blue-500/40 flex items-center justify-center text-xl">
-              👑
-            </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
-                Host (Player 1) {isPlayer1 ? '• YOU' : ''}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {[{ p: player1, roleLabel: 'Host (Player 1)', isMe: isPlayer1, accent: 'border-[#00CFEA]/40' }, { p: player2, roleLabel: 'Challenger (Player 2)', isMe: isPlayer2, accent: 'border-[#FF7A1A]/40' }].map(({ p, roleLabel, isMe, accent }, idx) => (
+          <div key={idx} className={`glass-panel rounded-2xl p-4 border ${accent} flex items-center gap-3`}>
+            {p?.avatarUrl ? (
+              <img src={p.avatarUrl} alt={p.playerName} className="w-11 h-11 rounded-xl object-cover border border-white/20" />
+            ) : (
+              <div className="w-11 h-11 rounded-xl neu-inset flex items-center justify-center text-xl">
+                {idx === 0 ? '👑' : '⚔️'}
               </div>
-              <div className="text-base font-bold text-white">
-                {player1 ? player1.playerName : 'Waiting...'}
+            )}
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#00CFEA]">
+                {roleLabel} {isMe ? '• YOU' : ''}
               </div>
-              <div className="text-xs text-sky-300 font-semibold mt-0.5">
-                Ready for Match
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Player 2 (Challenger) */}
-        <div className="glass-panel rounded-2xl p-5 border border-orange-800/40">
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-600/30 to-amber-500/20 border border-orange-500/40 flex items-center justify-center text-xl">
-              ⚔️
-            </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
-                Challenger (Player 2) {isPlayer2 ? '• YOU' : ''}
-              </div>
-              <div className="text-base font-bold text-white">
-                {player2 ? player2.playerName : 'Awaiting Friend...'}
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">
-                {player2 ? (
-                  <span className="text-orange-300 font-semibold">Joined & Ready</span>
-                ) : (
-                  <span className="animate-pulse text-slate-500">Waiting to join with code...</span>
-                )}
+              <div className="text-sm font-bold text-white truncate">{p ? p.playerName : 'Awaiting Friend...'}</div>
+              <div className="text-[11px] flex items-center gap-1.5 text-slate-300">
+                <span className={`w-1.5 h-1.5 rounded-full ${p ? 'bg-[#00CFEA]' : 'bg-slate-500 animate-pulse'}`} />
+                {p ? 'Joined & Ready' : 'Waiting to join...'}
               </div>
             </div>
           </div>
-        </div>
+        ))}
       </div>
 
-      {/* Action Footer */}
+      {/* Join / Fair Coin Toss / Start Controls */}
       {canJoinThisRoom ? (
         <button
+          type="button"
           onClick={handleJoinClick}
           disabled={joining}
-          className="w-full py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-xl shadow-blue-950/60 flex items-center justify-center space-x-2.5 transition-all hover:scale-[1.01] active:scale-95 disabled:opacity-60"
+          className="btn-secondary-cyan w-full py-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
         >
           <UserPlus className="w-5 h-5" />
           <span>{joining ? 'Joining Room...' : 'Join Match as Challenger'}</span>
         </button>
       ) : player2 ? (
-        isHost ? (
-          <div className="space-y-4">
-            <div className="glass-panel rounded-2xl p-4 border border-blue-900/50">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400 mb-2 text-center">
-                Host Toss Choice — Who Bats First?
+        <div className="space-y-3">
+          {/* Fair Randomized Toss Card */}
+          <div className="glass-panel rounded-2xl p-4 border border-[#00CFEA]/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#00CFEA] flex items-center gap-1.5">
+                <Coins className="w-4 h-4 text-[#FF7A1A]" /> Official Coin Toss
+              </span>
+              {tossWinner && (
+                <span className="text-[11px] font-bold text-[#FF9D42]">
+                  Winner: {tossWinner.playerName}
+                </span>
+              )}
+            </div>
+
+            {!tossWinner ? (
+              <button
+                type="button"
+                onClick={handleFlipToss}
+                disabled={tossing}
+                className="btn-secondary-cyan w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <Coins className="w-4 h-4" />
+                <span>{tossing ? 'Flipping Coin...' : 'Flip Coin Toss (Fair Random)'}</span>
+              </button>
+            ) : iWonToss ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={starting}
+                  onClick={() => handleTossDecision('BAT')}
+                  className="btn-primary-orange py-3 rounded-xl font-extrabold text-xs cursor-pointer disabled:opacity-60"
+                >
+                  🏏 Bat First
+                </button>
+                <button
+                  type="button"
+                  disabled={starting}
+                  onClick={() => handleTossDecision('BOWL')}
+                  className="btn-secondary-cyan py-3 rounded-xl font-extrabold text-xs cursor-pointer disabled:opacity-60"
+                >
+                  ⚾ Bowl First
+                </button>
+              </div>
+            ) : (
+              <div className="text-center text-xs font-semibold text-[#00CFEA] animate-pulse py-1">
+                Waiting for {tossWinner.playerName} to choose Bat or Bowl...
+              </div>
+            )}
+          </div>
+
+          {isHost && !tossWinner && (
+            <div className="glass-panel rounded-2xl p-4 space-y-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">
+                Or Quick Start (Skip Coin Toss)
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => { sound.playClick(); setHostBatsFirst(true); }}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
-                    hostBatsFirst
-                      ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                      : 'bg-blue-950/50 border-blue-900/50 text-slate-400 hover:text-white'
-                  }`}
+                  className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${hostBatsFirst ? 'bg-[#FF7A1A]/20 border-[#FF7A1A] text-[#FF9D42]' : 'border-white/10 text-slate-300'}`}
                 >
-                  🏏 {player1?.playerName || 'Host'} Bats First
+                  {player1?.playerName || 'Host'} Bats First
                 </button>
                 <button
                   type="button"
                   onClick={() => { sound.playClick(); setHostBatsFirst(false); }}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
-                    !hostBatsFirst
-                      ? 'bg-orange-500/20 border-orange-400 text-orange-200'
-                      : 'bg-blue-950/50 border-blue-900/50 text-slate-400 hover:text-white'
-                  }`}
+                  className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${!hostBatsFirst ? 'bg-[#00CFEA]/20 border-[#00CFEA] text-[#00CFEA]' : 'border-white/10 text-slate-300'}`}
                 >
-                  ⚾ {player2?.playerName || 'Friend'} Bats First
+                  {player2?.playerName || 'Friend'} Bats First
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={handleStartMatch}
+                disabled={starting}
+                className="btn-primary-orange w-full py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>{starting ? 'Starting...' : 'Start Match Now'}</span>
+              </button>
             </div>
-
-            <button
-              onClick={handleStartMatch}
-              disabled={starting}
-              className="w-full py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-xl shadow-orange-950/60 flex items-center justify-center space-x-2.5 transition-all hover:scale-[1.01] active:scale-95 disabled:opacity-60"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>{starting ? 'Starting Match...' : 'Both Players Ready! Start Match Now'}</span>
-            </button>
-          </div>
-        ) : (
-          <div className="glass-panel rounded-2xl p-4 text-center text-sm font-semibold text-sky-300 animate-pulse border border-blue-800/40">
-            Both players connected! Waiting for {player1?.playerName || 'the host'} to start the match...
-          </div>
-        )
+          )}
+        </div>
       ) : (
-        <div className="glass-panel rounded-2xl p-4 text-center text-xs text-slate-400 border border-blue-900/30">
-          Send the room code <strong className="text-orange-400 font-scoreboard text-sm">{normalizedCode}</strong> or invite link to your friend. Once they join, the match can begin!
+        <div className="space-y-4">
+          <div className="glass-panel rounded-2xl p-4 text-center text-xs text-slate-300">
+            Share code <strong className="text-[#00CFEA] font-scoreboard text-sm">{normalizedCode}</strong> or invite link with your friend. Once they join, flip the toss to begin!
+          </div>
+
+          {isAuthenticated && friends.length > 0 && (
+            <div className="glass-panel rounded-2xl p-4 space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#00CFEA]">Invite From Friends List</div>
+              <div className="space-y-2">
+                {friends.map((f) => {
+                  const sent = invitedIds.includes(f.id);
+                  return (
+                    <div key={f.id} className="flex items-center justify-between p-2.5 rounded-xl neu-inset text-xs">
+                      <span className="font-bold text-white flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${f.online ? 'bg-[#00CFEA]' : 'bg-slate-500'}`} />
+                        {f.displayName}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={sent}
+                        onClick={() => handleInviteFriend(f.id)}
+                        className="px-3 py-1 rounded-lg bg-[#FF7A1A]/20 border border-[#FF7A1A]/50 text-[#FF9D42] font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        {sent ? 'Invited ✓' : 'Invite'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -3,7 +3,7 @@ package com.handcricket.arena.service;
 import com.handcricket.arena.dto.AuthResponse;
 import com.handcricket.arena.dto.LoginRequest;
 import com.handcricket.arena.dto.RegisterRequest;
-import com.handcricket.arena.dto.SocialLoginRequest;
+import com.handcricket.arena.email.EmailAuthService;
 import com.handcricket.arena.entity.PlayerStatistics;
 import com.handcricket.arena.entity.Role;
 import com.handcricket.arena.entity.User;
@@ -12,11 +12,12 @@ import com.handcricket.arena.exception.UnauthorizedException;
 import com.handcricket.arena.repository.PlayerStatisticsRepository;
 import com.handcricket.arena.repository.UserRepository;
 import com.handcricket.arena.security.JwtTokenProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
+import java.time.Instant;
 
 @Service
 public class AuthService {
@@ -26,116 +27,108 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final EmailService emailService;
+    private final EmailAuthService emailAuthService;
+    private final OnlinePresenceService onlinePresenceService;
+
+    @Value("${app.auth.require-email-verification:true}")
+    private boolean requireEmailVerification;
 
     public AuthService(
             UserRepository userRepository,
             PlayerStatisticsRepository playerStatisticsRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwtTokenProvider,
-            EmailService emailService
+            EmailService emailService,
+            EmailAuthService emailAuthService,
+            OnlinePresenceService onlinePresenceService
     ) {
         this.userRepository = userRepository;
         this.playerStatisticsRepository = playerStatisticsRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.emailService = emailService;
+        this.emailAuthService = emailAuthService;
+        this.onlinePresenceService = onlinePresenceService;
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.username())) {
-            throw new BadRequestException("Username '" + request.username() + "' is already taken.");
+        String cleanUsername = request.username().trim();
+        String cleanEmail = request.email().trim().toLowerCase();
+
+        if (userRepository.existsByUsernameIgnoreCase(cleanUsername)) {
+            throw new BadRequestException("Username '" + cleanUsername + "' is already taken.");
         }
-        if (userRepository.existsByEmail(request.email())) {
-            throw new BadRequestException("Email '" + request.email() + "' is already registered.");
+        if (userRepository.existsByEmail(cleanEmail)) {
+            throw new BadRequestException("Email '" + cleanEmail + "' is already registered.");
         }
 
         User user = new User(
-                request.username().trim(),
-                request.email().trim().toLowerCase(),
+                request.fullName(),
+                cleanUsername,
+                cleanEmail,
                 passwordEncoder.encode(request.password())
         );
         user.setRole(Role.ROLE_USER);
+        user.setHasPassword(true);
+        user.setEmailVerified(!requireEmailVerification);
         User savedUser = userRepository.save(user);
 
-        // Initialize player statistics
-        PlayerStatistics statistics = new PlayerStatistics(savedUser);
-        playerStatisticsRepository.save(statistics);
+        playerStatisticsRepository.save(new PlayerStatistics(savedUser));
+        onlinePresenceService.touch(savedUser.getId());
 
-        // Dispatch welcome confirmation email to user's registered email address
-        try {
-            emailService.sendWelcomeEmail(savedUser.getEmail(), savedUser.getUsername(), "EMAIL_PASSWORD");
-        } catch (Exception e) {
-            // Non-blocking fallback
+        if (requireEmailVerification) {
+            emailAuthService.issueAndSendVerification(savedUser);
+            // Do not issue full session token until email is verified
+            return new AuthResponse(null, savedUser.getId(), savedUser.getUsername(), savedUser.getEmail(),
+                    savedUser.getRole().name(), false, true);
+        } else {
+            try {
+                emailService.sendWelcomeEmail(savedUser.getEmail(), savedUser.getUsername(), "EMAIL_PASSWORD");
+            } catch (Exception ignored) {}
+            String token = jwtTokenProvider.generateTokenFromUser(savedUser.getId(), savedUser.getUsername(), savedUser.getEmail());
+            return new AuthResponse(token, savedUser.getId(), savedUser.getUsername(), savedUser.getEmail(),
+                    savedUser.getRole().name(), true, false);
         }
-
-        String token = jwtTokenProvider.generateTokenFromUser(
-                savedUser.getId(),
-                savedUser.getUsername(),
-                savedUser.getEmail()
-        );
-
-        return new AuthResponse(token, savedUser.getId(), savedUser.getUsername(), savedUser.getEmail(), savedUser.getRole().name());
-    }
-
-    @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.usernameOrEmail())
-                .or(() -> userRepository.findByEmail(request.usernameOrEmail().toLowerCase()))
-                .orElseThrow(() -> new UnauthorizedException("Invalid username/email or password"));
-
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Invalid username/email or password");
-        }
-
-        String token = jwtTokenProvider.generateTokenFromUser(
-                user.getId(),
-                user.getUsername(),
-                user.getEmail()
-        );
-
-        return new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(), user.getRole().name());
     }
 
     @Transactional
-    public AuthResponse loginWithSocial(SocialLoginRequest request) {
-        String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmail(email).orElse(null);
+    public AuthResponse login(LoginRequest request) {
+        String identifier = request.usernameOrEmail().trim();
+        User user = userRepository.findByUsername(identifier)
+                .or(() -> userRepository.findByEmail(identifier.toLowerCase()))
+                .orElseThrow(() -> new UnauthorizedException("Invalid username/email or password"));
 
-        if (user == null) {
-            // Auto-register social account
-            String baseUsername = request.name().replaceAll("[^a-zA-Z0-9_]", "").toLowerCase();
-            if (baseUsername.length() < 3) baseUsername = "player";
-            String candidateUsername = baseUsername;
-            int suffix = 1;
-            while (userRepository.existsByUsername(candidateUsername)) {
-                candidateUsername = baseUsername + suffix++;
-            }
-
-            user = new User(
-                    candidateUsername,
-                    email,
-                    passwordEncoder.encode(UUID.randomUUID().toString())
-            );
-            user.setRole(Role.ROLE_USER);
-            user = userRepository.save(user);
-
-            PlayerStatistics stats = new PlayerStatistics(user);
-            playerStatisticsRepository.save(stats);
-
-            // Send welcome email with provider info
-            try {
-                emailService.sendWelcomeEmail(user.getEmail(), user.getUsername(), request.provider());
-            } catch (Exception ignored) {
-            }
+        if (!user.isHasPassword() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Invalid username/email or password");
         }
 
-        String token = jwtTokenProvider.generateTokenFromUser(
-                user.getId(),
-                user.getUsername(),
-                user.getEmail()
-        );
+        if (requireEmailVerification && !user.isEmailVerified()) {
+            throw new UnauthorizedException("Please verify your email address before signing in. Check your inbox or request a new verification link.");
+        }
 
-        return new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(), user.getRole().name());
+        user.setLastActiveAt(Instant.now());
+        userRepository.save(user);
+        onlinePresenceService.touch(user.getId());
+
+        String token = jwtTokenProvider.generateTokenFromUser(user.getId(), user.getUsername(), user.getEmail());
+        return new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(),
+                user.getRole().name(), user.isEmailVerified(), false);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse refreshToken(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UnauthorizedException("User session is no longer valid"));
+        onlinePresenceService.touch(user.getId());
+        String token = jwtTokenProvider.generateTokenFromUser(user.getId(), user.getUsername(), user.getEmail());
+        return new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(),
+                user.getRole().name(), user.isEmailVerified(), false);
+    }
+
+    public void logout(Long userId) {
+        if (userId != null) {
+            onlinePresenceService.clearOnline(userId);
+        }
     }
 }

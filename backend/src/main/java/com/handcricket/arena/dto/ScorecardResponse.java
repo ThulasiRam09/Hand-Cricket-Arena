@@ -14,12 +14,16 @@ public record ScorecardResponse(
         FormatType formatType,
         Integer oversLimit,
         Integer wicketsLimit,
+        int inningsCount,
+        String aiDifficulty,
         MatchStatus status,
         String winnerName,
         String resultSummary,
+        String victoryType,
         Instant startedAt,
         Instant completedAt,
         List<MatchPlayerDto> players,
-        List<InningsDto> innings
+        List<InningsDto> innings,
+        List<MilestoneDto> milestones
 ) {
 }

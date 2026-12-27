@@ -1,0 +1,96 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import DeliveryReveal from '../components/DeliveryReveal';
+import LastBallBanner from '../components/LastBallBanner';
+import MilestoneCelebration from '../components/MilestoneCelebration';
+import OverCompletionAnimation from '../components/OverCompletionAnimation';
+
+vi.mock('../components/CricketLottie', () => ({
+  default: () => <div data-testid="lottie-mock" />,
+}));
+
+vi.mock('canvas-confetti', () => ({
+  default: vi.fn(),
+}));
+
+describe('Live Match Broadcast Components', () => {
+  it('DeliveryReveal displays both Batter and Bowler numbers, wicket state, and clickable recent ball details', () => {
+    const deliveries = [
+      { deliveryNumber: 1, batterNumber: 7, opponentNumber: 3, runsScored: 7, isWicket: false, commentary: 'Big 7!' },
+      { deliveryNumber: 2, batterNumber: 5, opponentNumber: 5, runsScored: 0, isWicket: true, commentary: 'Timber!' },
+    ];
+    render(
+      <DeliveryReveal
+        latestDelivery={deliveries[0]}
+        deliveries={deliveries}
+        role="BATTING"
+        isMultiplayer={false}
+      />
+    );
+    expect(screen.getAllByText('7').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('3').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/NOT OUT/i).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ball 2: Wicket' }));
+    expect(screen.getByText('Timber!')).toBeInTheDocument();
+  });
+
+  it('DeliveryReveal hides opponent choice while waiting in multiplayer', () => {
+    render(
+      <DeliveryReveal
+        latestDelivery={null}
+        deliveries={[]}
+        role="BATTING"
+        isMultiplayer
+        moveLocked
+        myLockedNumber={7}
+      />
+    );
+    expect(screen.getByText('Waiting for opponent...')).toBeInTheDocument();
+    expect(screen.getByText('7')).toBeInTheDocument();
+  });
+
+  it('LastBallBanner renders FINAL BALL OF THE INNINGS! and FINAL BALL OF THE OVER!', () => {
+    const { rerender } = render(
+      <LastBallBanner
+        notifications={[{ type: 'LAST_BALL_OF_INNINGS', severity: 'CRITICAL', title: 'FINAL BALL OF THE INNINGS!', message: 'Make it count!' }]}
+      />
+    );
+    expect(screen.getByText('FINAL BALL OF THE INNINGS!')).toBeInTheDocument();
+
+    rerender(
+      <LastBallBanner
+        notifications={[{ type: 'LAST_BALL_OF_OVER', severity: 'HIGH', title: 'FINAL BALL OF THE OVER!', message: 'One ball left.' }]}
+      />
+    );
+    expect(screen.getByText('FINAL BALL OF THE OVER!')).toBeInTheDocument();
+  });
+
+  it('MilestoneCelebration triggers HALF CENTURY and CENTURY once per unique key', async () => {
+    const ms50 = { inningsNumber: 1, matchPlayerId: 10, playerName: 'Thulasi', milestoneRuns: 50, tier: 'HALF_CENTURY', ballsAtMilestone: 12 };
+    const { rerender } = render(<MilestoneCelebration milestone={ms50} matchId={1} />);
+    expect(screen.getByText('HALF CENTURY!')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close celebration' }));
+    await waitFor(() => {
+      expect(screen.queryByText('HALF CENTURY!')).not.toBeInTheDocument();
+    });
+    // Re-rendering identical milestone does NOT trigger it again
+    rerender(<MilestoneCelebration milestone={{ ...ms50 }} matchId={1} />);
+    expect(screen.queryByText('HALF CENTURY!')).not.toBeInTheDocument();
+
+    const ms100 = { inningsNumber: 1, matchPlayerId: 10, playerName: 'Thulasi', milestoneRuns: 100, tier: 'CENTURY', ballsAtMilestone: 20 };
+    rerender(<MilestoneCelebration milestone={ms100} matchId={1} />);
+    expect(await screen.findByText('CENTURY!')).toBeInTheDocument();
+  });
+
+  it('OverCompletionAnimation shows over number, runs, wickets, and 6 ball chips', () => {
+    const over = { overNumber: 3, runsInOver: 12, wicketsInOver: 1, ballsInOver: 6, balls: ['1', '4', 'W', '2', '3', '2'], nextOverNumber: 4 };
+    render(<OverCompletionAnimation overSummary={over} onDismiss={() => {}} />);
+    expect(screen.getByText('OVER 3 COMPLETED')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('W')).toBeInTheDocument();
+    expect(screen.getByText(/Next: Over 4/)).toBeInTheDocument();
+  });
+});

@@ -209,4 +209,18 @@ class GameEngineTest {
             assertTrue(num >= 1 && num <= 10, "Random choice must be between 1 and 10");
         }
     }
+
+    @Test
+    @DisplayName("Single-innings match completes immediately when innings 1 finishes")
+    void testSingleInningsCompletesMatch() {
+        InningsState state = new InningsState(1, null);
+        MatchRuleConfig rules = new MatchRuleConfig(FormatType.WICKETS, null, 1, 1);
+
+        DeliveryOutcome outcome = gameEngine.resolveDelivery(1, 7, 7, state, rules);
+
+        assertTrue(outcome.isWicket());
+        assertTrue(outcome.inningsCompleted());
+        assertTrue(outcome.matchCompleted());
+        assertTrue(outcome.matchResultSummary().contains("Single Innings Complete"));
+    }
 }

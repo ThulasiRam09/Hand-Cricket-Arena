@@ -4,7 +4,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
 public record SocialLoginRequest(
-        @NotBlank(message = "Provider is required (e.g. GOOGLE, YAHOO, GITHUB)")
+        @NotBlank(message = "Provider is required (e.g. GOOGLE)")
         String provider,
 
         @NotBlank(message = "Email is required")

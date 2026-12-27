@@ -1,184 +1,140 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { guestStorage } from '../services/guestStorage';
 import { sound } from '../utils/sound';
-import { History, Swords, Calendar, Award, ExternalLink, Globe, Smartphone, ArrowRight } from 'lucide-react';
+import { History, Swords, Calendar, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function MatchHistoryPage() {
-  const { isGuest } = useAuth();
+  const { isGuest, isAuthenticated } = useAuth();
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState({ mode: 'ALL', result: 'ALL', format: 'ALL' });
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    if (isGuest || !isAuthenticated) {
+      let local = guestStorage.getMatches();
+      if (filters.result !== 'ALL') local = local.filter((m) => m.result === filters.result);
+      if (filters.format !== 'ALL') local = local.filter((m) => m.formatType === filters.format);
+      setMatches(local);
+      setLoading(false);
+      return;
+    }
+    try {
+      const data = await api.getHistory(page, 10, filters);
+      setMatches(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Failed to load match history.');
+      setMatches([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isGuest, isAuthenticated, page, filters]);
 
   useEffect(() => {
-    async function loadHistory() {
-      if (isGuest) {
-        const localMatches = guestStorage.getMatches();
-        setMatches(localMatches);
-        setLoading(false);
-      } else {
-        try {
-          const data = await api.getMyMatches(0, 30);
-          setMatches(Array.isArray(data) ? data : []);
-        } catch (err) {
-          setError(err.message || 'Failed to load match history.');
-          setMatches([]);
-        } finally {
-          setLoading(false);
-        }
-      }
-    }
     loadHistory();
-  }, [isGuest]);
+  }, [loadHistory]);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 sm:py-16">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-sky-400 mb-1">
-            <History className="w-4 h-4 text-orange-400" />
-            <span>Player Records & Archives</span>
-            {isGuest ? (
-              <span className="px-2 py-0.5 rounded-full bg-orange-950/80 border border-orange-500/50 text-[10px] text-orange-300 font-bold">
-                📱 Device-Only Archive
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 rounded-full bg-blue-950/80 border border-blue-500/50 text-[10px] text-sky-300 font-bold">
-                ☁️ Cloud Synced
-              </span>
-            )}
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00CFEA] mb-1">
+            <History className="w-4 h-4" />
+            <span>{isGuest ? 'Device-Only Archive' : 'Cloud Synced History'}</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-wider text-white font-bold">
-            Match History
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Review your past scores, dismissal patterns, and match outcomes
-          </p>
+          <h1 className="text-3xl font-display font-extrabold text-white">Match History</h1>
         </div>
-
-        <Link
-          to="/setup"
-          onClick={() => sound.playClick()}
-          className="px-5 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-md transition-all hover:scale-105 active:scale-95 flex items-center justify-center space-x-2 shrink-0"
-        >
+        <Link to="/ai-arena" className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#FF7A1A] to-[#F05A00] text-xs font-extrabold text-slate-950 flex items-center gap-2 self-start">
           <Swords className="w-4 h-4" />
-          <span>Play Next Match</span>
+          <span>New Match</span>
         </Link>
       </div>
 
-      {isGuest && (
-        <div className="mb-6 p-4 rounded-2xl bg-blue-950/40 border border-blue-900/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-300">
-          <div>
-            <strong className="text-orange-400">Guest Match History:</strong> These records are stored in this browser only.
-          </div>
-          <Link
-            to="/register"
-            onClick={() => sound.playClick()}
-            className="text-sky-300 hover:text-white font-bold flex items-center space-x-1 shrink-0"
-          >
-            <span>Register to sync across devices</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      )}
+      {/* Filters */}
+      <div className="glass-panel rounded-2xl p-3 flex flex-wrap gap-2 text-xs">
+        <select
+          value={filters.mode}
+          onChange={(e) => { setPage(0); setFilters((f) => ({ ...f, mode: e.target.value })); }}
+          className="arena-input px-3 py-2 rounded-xl"
+          aria-label="Filter by mode"
+        >
+          <option value="ALL">All Modes</option>
+          <option value="COMPUTER">AI Matches</option>
+          <option value="MULTIPLAYER">Friend Matches</option>
+        </select>
+        <select
+          value={filters.result}
+          onChange={(e) => { setPage(0); setFilters((f) => ({ ...f, result: e.target.value })); }}
+          className="arena-input px-3 py-2 rounded-xl"
+          aria-label="Filter by result"
+        >
+          <option value="ALL">All Results</option>
+          <option value="WON">Wins</option>
+          <option value="LOST">Losses</option>
+          <option value="TIED">Ties</option>
+        </select>
+        <select
+          value={filters.format}
+          onChange={(e) => { setPage(0); setFilters((f) => ({ ...f, format: e.target.value })); }}
+          className="arena-input px-3 py-2 rounded-xl"
+          aria-label="Filter by format"
+        >
+          <option value="ALL">All Formats</option>
+          <option value="OVERS">Overs</option>
+          <option value="WICKETS">Wickets</option>
+        </select>
+      </div>
 
-      {error && (
-        <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-800/60 text-red-200 text-xs">
-          {error}
-        </div>
-      )}
+      {error && <div className="p-3 rounded-2xl bg-red-950/60 border border-red-400/50 text-red-200 text-xs">{error}</div>}
 
       {loading ? (
-        <div className="py-20 text-center">
-          <div className="animate-spin text-3xl mb-3">🏏</div>
-          <p className="text-xs text-slate-400">Loading your match archives...</p>
-        </div>
+        <div className="py-16 text-center text-xs text-slate-400">Loading matches...</div>
       ) : matches.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-12 text-center border border-blue-900/40">
-          <div className="w-16 h-16 rounded-2xl bg-blue-950/60 border border-blue-800/50 flex items-center justify-center text-3xl mx-auto mb-3">
-            🏏
-          </div>
-          <h3 className="text-lg font-bold text-white mb-1">No Recorded Matches Yet</h3>
-          <p className="text-xs text-slate-400 mb-6 max-w-sm mx-auto">
-            You haven't completed any recorded matches on this {isGuest ? 'device' : 'account'} yet. Step onto the arena turf!
-          </p>
-          <Link
-            to="/setup"
-            onClick={() => sound.playClick()}
-            className="inline-block px-6 py-3 rounded-xl font-bold text-xs bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-lg hover:scale-105 transition"
-          >
-            Play Your First Match
-          </Link>
+        <div className="glass-panel rounded-3xl p-12 text-center space-y-3">
+          <p className="text-sm font-bold text-white">No matching records found</p>
+          <p className="text-xs text-slate-400">Adjust your filters or play a new match to build your history.</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {matches.map((m, idx) => {
-            const isWin = m.result === 'WON';
-            const isLoss = m.result === 'LOST';
-            const isTie = m.result === 'TIED';
-
-            const formattedDate = m.createdAt
-              ? new Date(m.createdAt).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })
-              : 'Recent';
-
+            const badge =
+              m.result === 'WON' ? 'bg-[#00CFEA]/20 border-[#00CFEA]/50 text-[#00CFEA]'
+                : m.result === 'LOST' ? 'bg-red-500/20 border-red-400/50 text-red-300'
+                  : 'bg-amber-500/20 border-amber-400/50 text-amber-300';
             return (
-              <div
-                key={m.matchId || idx}
-                className="glass-panel rounded-2xl p-4 sm:p-5 border border-blue-900/50 hover:border-sky-500/50 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-center space-x-4">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl font-bold font-scoreboard shadow-md shrink-0 ${
-                    isWin ? 'bg-gradient-to-br from-sky-600/30 to-blue-600/30 text-sky-300 border border-sky-400/50' :
-                    isLoss ? 'bg-gradient-to-br from-red-600/30 to-rose-600/30 text-red-300 border border-red-500/50' :
-                    'bg-gradient-to-br from-amber-600/30 to-orange-600/30 text-amber-300 border border-amber-500/50'
-                  }`}>
-                    {isWin ? 'W' : isLoss ? 'L' : 'T'}
+              <div key={m.matchId || idx} className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center font-scoreboard font-bold text-lg shrink-0 ${badge}`}>
+                    {m.result === 'WON' ? 'W' : m.result === 'LOST' ? 'L' : 'T'}
                   </div>
-
                   <div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-white">vs {m.opponentName}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-950 border border-blue-800 text-sky-300">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-cyan-300">
                         {m.formatType === 'OVERS' ? `${m.oversLimit} Ov` : `${m.wicketsLimit} Wkts`}
                       </span>
                     </div>
-
-                    <div className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-2">
-                      <span className="flex items-center space-x-1">
-                        <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                        <span>{formattedDate}</span>
-                      </span>
-                      <span>•</span>
-                      <span className="text-slate-300 font-medium">{m.resultSummary || 'Match Concluded'}</span>
+                    <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                      <Calendar className="w-3 h-3" />
+                      <span>{m.createdAt ? new Date(m.createdAt).toLocaleDateString() : 'Recent'}</span>
+                      <span>·</span>
+                      <span className="text-slate-300">{m.resultSummary}</span>
                     </div>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-4">
-                  <div className="text-right font-scoreboard">
-                    <div className="text-base font-bold text-white">
-                      You: <span className="text-sky-300">{m.userScore}</span>/{m.userWickets} <span className="text-xs text-slate-400 font-normal">({m.userOvers || '0.0'} ov)</span>
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      Opp: {m.opponentScore}/{m.opponentWickets} ({m.opponentOvers || '0.0'} ov)
-                    </div>
+                <div className="flex items-center justify-between sm:justify-end gap-4 font-scoreboard">
+                  <div className="text-right">
+                    <div className="text-sm font-bold text-[#00CFEA]">You {m.userScore}/{m.userWickets} <span className="text-slate-400 font-normal">({m.userOvers})</span></div>
+                    <div className="text-[11px] text-slate-400">Opp {m.opponentScore}/{m.opponentWickets}</div>
                   </div>
-
                   {m.matchId && !m.isGuestMatch && (
-                    <Link
-                      to={`/match/${m.matchId}/result`}
-                      onClick={() => sound.playClick()}
-                      className="p-2.5 rounded-xl glass-panel hover:bg-blue-900/40 text-sky-300 hover:text-white transition"
-                      title="View Full Scorecard"
-                    >
+                    <Link to={`/match/${m.matchId}/result`} onClick={() => sound.playClick()} className="neu-btn p-2.5 rounded-xl text-cyan-300" title="Scorecard">
                       <ExternalLink className="w-4 h-4" />
                     </Link>
                   )}
@@ -186,6 +142,18 @@ export default function MatchHistoryPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!isGuest && isAuthenticated && (
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="neu-btn px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-40 cursor-pointer flex items-center gap-1">
+            <ChevronLeft className="w-4 h-4" /> Prev
+          </button>
+          <span className="text-xs text-slate-400 font-scoreboard">Page {page + 1}</span>
+          <button type="button" disabled={matches.length < 10} onClick={() => setPage((p) => p + 1)} className="neu-btn px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-40 cursor-pointer flex items-center gap-1">
+            Next <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

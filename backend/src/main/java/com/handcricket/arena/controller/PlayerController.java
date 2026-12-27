@@ -73,8 +73,9 @@ public class PlayerController {
     @GetMapping("/api/leaderboard")
     public ResponseEntity<List<LeaderboardDto>> getLeaderboard(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "WINS") String category
     ) {
-        return ResponseEntity.ok(playerService.getLeaderboard(page, size));
+        return ResponseEntity.ok(playerService.getLeaderboard(page, size, category));
     }
 }

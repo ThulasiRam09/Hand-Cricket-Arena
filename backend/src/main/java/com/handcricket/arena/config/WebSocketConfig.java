@@ -1,13 +1,17 @@
 package com.handcricket.arena.config;
 
+import com.handcricket.arena.repository.MatchRepository;
 import com.handcricket.arena.security.CustomUserDetailsService;
 import com.handcricket.arena.security.JwtTokenProvider;
+import com.handcricket.arena.security.UserPrincipal;
+import com.handcricket.arena.service.OnlinePresenceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -15,12 +19,14 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.util.StringUtils;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
+import java.security.Principal;
 import java.util.Arrays;
 import java.util.Map;
 
@@ -36,17 +42,24 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final CustomUserDetailsService customUserDetailsService;
+    private final OnlinePresenceService onlinePresenceService;
+    private final MatchRepository matchRepository;
 
-    public WebSocketConfig(JwtTokenProvider jwtTokenProvider, CustomUserDetailsService customUserDetailsService) {
+    public WebSocketConfig(
+            JwtTokenProvider jwtTokenProvider,
+            CustomUserDetailsService customUserDetailsService,
+            OnlinePresenceService onlinePresenceService,
+            MatchRepository matchRepository
+    ) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.customUserDetailsService = customUserDetailsService;
+        this.onlinePresenceService = onlinePresenceService;
+        this.matchRepository = matchRepository;
     }
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        // Destination prefixes for outgoing broadcasts and point-to-point queues
         registry.enableSimpleBroker("/topic", "/queue");
-        // Prefix for incoming messages mapped to @MessageMapping controllers
         registry.setApplicationDestinationPrefixes("/app");
     }
 
@@ -57,14 +70,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);
 
-        // Native WebSocket STOMP endpoint (used by @stomp/stompjs brokerURL)
-        registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(origins);
-
-        // SockJS fallback endpoint on separate path to avoid colliding with native /ws upgrades
-        registry.addEndpoint("/ws-sockjs")
-                .setAllowedOriginPatterns(origins)
-                .withSockJS();
+        registry.addEndpoint("/ws").setAllowedOriginPatterns(origins);
+        registry.addEndpoint("/ws-sockjs").setAllowedOriginPatterns(origins).withSockJS();
     }
 
     @Override
@@ -73,8 +80,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             @Override
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
                 StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-                if (accessor != null && StompCommand.CONNECT.equals(accessor.getCommand())) {
-                    // 1. Authenticate registered users via JWT Bearer token
+                if (accessor == null) return message;
+
+                StompCommand command = accessor.getCommand();
+                if (StompCommand.CONNECT.equals(command)) {
                     String authHeader = accessor.getFirstNativeHeader("Authorization");
                     if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
                         String jwt = authHeader.substring(7);
@@ -84,26 +93,62 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                                 UserDetails userDetails = userId != null
                                         ? customUserDetailsService.loadUserById(userId)
                                         : customUserDetailsService.loadUserByUsername(jwtTokenProvider.getUsernameFromJwt(jwt));
-
                                 UsernamePasswordAuthenticationToken auth =
                                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                                 accessor.setUser(auth);
-                                log.debug("STOMP authenticated user: {}", userDetails.getUsername());
+                                if (userDetails instanceof UserPrincipal up) {
+                                    onlinePresenceService.markConnected(up.getId());
+                                }
                             }
                         } catch (Exception ex) {
                             log.warn("STOMP JWT authentication failed: {}", ex.getMessage());
                         }
                     }
 
-                    // 2. Store guest device token in WebSocket session attributes for guest multiplayer
                     String guestId = accessor.getFirstNativeHeader("X-Guest-Id");
                     Map<String, Object> sessionAttrs = accessor.getSessionAttributes();
                     if (StringUtils.hasText(guestId) && sessionAttrs != null) {
                         sessionAttrs.put(GUEST_TOKEN_ATTR, guestId.trim());
                     }
+                } else if (StompCommand.DISCONNECT.equals(command)) {
+                    Long userId = extractUserId(accessor.getUser());
+                    if (userId != null) {
+                        onlinePresenceService.markDisconnected(userId);
+                    }
+                } else if (StompCommand.SUBSCRIBE.equals(command)) {
+                    String dest = accessor.getDestination();
+                    if (dest != null && (dest.startsWith("/topic/chat/") || dest.startsWith("/topic/voice/"))) {
+                        String roomCode = dest.substring(dest.lastIndexOf('/') + 1).trim().toUpperCase();
+                        Long userId = extractUserId(accessor.getUser());
+                        String guestToken = null;
+                        if (accessor.getSessionAttributes() != null) {
+                            Object g = accessor.getSessionAttributes().get(GUEST_TOKEN_ATTR);
+                            if (g instanceof String s && !s.isBlank()) guestToken = s.trim();
+                        }
+                        if (!isParticipant(roomCode, userId, guestToken)) {
+                            log.warn("Blocked unauthorized STOMP subscribe to {} (userId={})", dest, userId);
+                            throw new MessagingException("Not authorized to subscribe to room " + roomCode);
+                        }
+                    }
                 }
                 return message;
             }
         });
+    }
+
+    private Long extractUserId(Principal principal) {
+        if (principal instanceof Authentication auth && auth.getPrincipal() instanceof UserPrincipal up) {
+            return up.getId();
+        }
+        return null;
+    }
+
+    private boolean isParticipant(String roomCode, Long userId, String guestToken) {
+        return matchRepository.findByRoomCode(roomCode).map(match ->
+                match.getPlayers().stream().anyMatch(p ->
+                        (userId != null && p.getUser() != null && userId.equals(p.getUser().getId()))
+                                || (userId == null && guestToken != null && guestToken.equals(p.getGuestToken()))
+                )
+        ).orElse(false);
     }
 }

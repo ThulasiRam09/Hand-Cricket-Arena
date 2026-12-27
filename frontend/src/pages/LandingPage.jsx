@@ -1,277 +1,225 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { sound } from '../utils/sound';
 import { api } from '../services/api';
-import { Swords, Bot, Users, Trophy, ShieldCheck, Flame, ChevronRight, Zap, Star } from 'lucide-react';
+import CricketLottie from '../components/CricketLottie';
 import AuthChoiceModal from '../components/AuthChoiceModal';
+import { Bot, Users, Trophy, Flame, Zap, Radio, BrainCircuit, ShieldCheck, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
+
+const FAQS = [
+  { q: 'How does the adaptive AI work?', a: 'It is a modular probabilistic engine combining Laplace-smoothed frequency, exponential recency decay, first-order Markov transitions, and match-phase context. It learns across your matches without secretly rigging outcomes.' },
+  { q: 'Is multiplayer fair and cheat-proof?', a: 'Yes! Both players submit numbers secretly. The Spring Boot backend only reveals both picks and updates the authoritative scoreboard after both submissions arrive.' },
+  { q: 'How does live voice chat work?', a: 'Voice chat uses real browser WebRTC peer-to-peer audio with STUN/TURN ICE servers. Spring WebSocket handles signaling only — audio is never stored or sent over REST.' },
+  { q: 'Can I play single-innings or two-innings matches?', a: 'Yes! Choose Overs (1, 3, 5, 10, 20, 50, or custom) or Wickets (1, 3, 5, 10), and pick either Single Innings or Two Innings chase mode.' },
+];
 
 export default function LandingPage() {
   const { isAuthenticated, isGuest } = useAuth();
   const navigate = useNavigate();
   const [topPlayers, setTopPlayers] = useState([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [targetMode, setTargetMode] = useState('COMPUTER');
+  const [targetPath, setTargetPath] = useState('/ai-arena');
+  const [openFaq, setOpenFaq] = useState(0);
 
   useEffect(() => {
-    async function fetchStats() {
-      try {
-        const lb = await api.getLeaderboard(0, 5);
-        if (Array.isArray(lb)) {
-          setTopPlayers(lb);
-        }
-      } catch (_) {}
-    }
-    fetchStats();
+    api.getLeaderboard(0, 5, 'WINS').then((lb) => {
+      if (Array.isArray(lb)) setTopPlayers(lb);
+    }).catch(() => {});
   }, []);
 
-  const handleQuickPlayComputer = () => {
+  const handlePlayAI = () => {
     sound.playClick();
-    if (!isAuthenticated && !isGuest) {
-      setTargetMode('COMPUTER');
-      setAuthModalOpen(true);
-      return;
-    }
-    navigate('/setup?mode=COMPUTER');
+    navigate('/ai-arena');
   };
 
-  const handleQuickPlayFriend = () => {
+  const handlePlayFriends = () => {
     sound.playClick();
     if (!isAuthenticated && !isGuest) {
-      setTargetMode('MULTIPLAYER');
+      setTargetPath('/friends');
       setAuthModalOpen(true);
       return;
     }
-    navigate('/setup?mode=MULTIPLAYER');
-  };
-
-  const handleFormatSelect = (format) => {
-    sound.playClick();
-    if (!isAuthenticated && !isGuest) {
-      setTargetMode('COMPUTER');
-      setAuthModalOpen(true);
-      return;
-    }
-    navigate(`/setup?mode=COMPUTER&format=${format}`);
+    navigate('/friends');
   };
 
   return (
-    <div className="space-y-16 pb-20">
-      {/* Auth Choice Modal (Asks login/signup or play as guest before entering game) */}
+    <div className="space-y-16 sm:space-y-20 pb-16">
       <AuthChoiceModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        targetMode={targetMode}
-        onProceed={() => navigate(`/setup?mode=${targetMode}`)}
+        targetMode="MULTIPLAYER"
+        onProceed={() => navigate(targetPath)}
       />
 
       {/* Hero Section */}
-      <section className="relative pt-12 sm:pt-20 text-center overflow-hidden">
-        {/* Atmospheric Glow Effects */}
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none -z-10" />
-        <div className="absolute top-10 right-1/4 w-80 h-80 bg-orange-500/12 rounded-full blur-3xl pointer-events-none -z-10" />
-        <div className="absolute top-32 left-1/2 -translate-x-1/2 w-full max-w-2xl h-56 bg-cyan-500/08 rounded-full blur-3xl pointer-events-none -z-10" />
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-16">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="text-center lg:text-left space-y-6"
+          >
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass-panel border border-[#00CFEA]/40 text-[#00CFEA] text-[11px] font-bold uppercase tracking-widest">
+              <Flame className="w-3.5 h-3.5 text-orange-400" />
+              <span>Every Number Has a Story. Every Match Is a Battle.</span>
+            </div>
 
-        <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-blue-950/80 border border-blue-500/40 text-sky-300 text-xs font-bold uppercase tracking-wider mb-6 animate-pulse-slow">
-            <Flame className="w-4 h-4 text-orange-400" />
-            <span>Next-Gen Online Hand Cricket Arena</span>
-          </div>
+            <h1 className="text-4xl sm:text-6xl font-display font-extrabold leading-[1.04] text-white">
+              HANDCRICKET <br />
+              <span className="gradient-text-arena">ARENA</span>
+            </h1>
 
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-display uppercase tracking-tight text-white font-bold leading-none mb-6">
-            Step Onto The Turf <br />
-            <span className="bg-gradient-to-r from-sky-400 via-blue-300 to-orange-400 bg-clip-text text-transparent">
-              Rule The Scoreboard
-            </span>
-          </h1>
+            <p className="text-lg sm:text-xl font-display font-semibold text-[#00CFEA]">
+              Your instincts. Your strategy. Your victory.
+            </p>
+            <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+              Challenge an adaptive AI that learns from your playing history, or battle friends live in private rooms with real-time text chat and peer-to-peer WebRTC voice.
+            </p>
 
-          <p className="text-base sm:text-xl text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed mb-10">
-            Outthink your opponent with finger cricket strategy. Pick your number from 1 to 10: match numbers for an instant wicket, or score every run to glory!
-          </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 pt-1">
+              <button
+                type="button"
+                onClick={handlePlayAI}
+                className="w-full sm:w-auto px-7 py-4 rounded-2xl font-extrabold text-sm bg-gradient-to-r from-[#FF7A1A] via-[#FF9D42] to-[#00CFEA] text-slate-950 shadow-xl hover:scale-105 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Bot className="w-5 h-5" />
+                <span>Play Against AI</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePlayFriends}
+                className="w-full sm:w-auto px-7 py-4 rounded-2xl font-extrabold text-sm bg-gradient-to-r from-orange-500 to-amber-400 text-slate-950 shadow-xl hover:scale-105 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Users className="w-5 h-5" />
+                <span>Play With Friends</span>
+              </button>
+            </div>
+          </motion.div>
 
-          {/* Action CTAs */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
-            <button
-              onClick={handleQuickPlayComputer}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-600 text-white shadow-xl shadow-blue-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group border border-blue-500/40 cursor-pointer"
-            >
-              <Bot className="w-5 h-5 text-sky-300 group-hover:rotate-12 transition-transform" />
-              <span>Play vs Computer</span>
-            </button>
-
-            <button
-              onClick={handleQuickPlayFriend}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-xl shadow-orange-950/70 flex items-center justify-center space-x-2.5 transition-all hover:scale-105 active:scale-95 group cursor-pointer"
-            >
-              <Users className="w-5 h-5 text-orange-900 group-hover:scale-110 transition-transform" />
-              <span>Play with Friend</span>
-            </button>
-          </div>
+          {/* Animated Floating Glass Hero Card */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6 }}
+            className="flex justify-center"
+          >
+            <div className="glass-panel-glow rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-5 relative">
+              <div className="flex items-center justify-between">
+                <span className="px-3 py-1 rounded-full bg-[#00CFEA]/20 border border-[#00CFEA]/40 text-[#00CFEA] text-[10px] font-bold uppercase tracking-wider">Live Preview</span>
+                <span className="text-[11px] font-scoreboard font-bold text-cyan-300">2nd Innings · 4.3 Ov</span>
+              </div>
+              <div className="flex items-center justify-center gap-4 py-2">
+                <CricketLottie name="ball" className="w-24 h-24" />
+                <div className="text-left">
+                  <div className="font-scoreboard text-5xl font-bold leading-none">
+                    <span className="gradient-text-orange">42</span>
+                    <span className="text-slate-500 text-3xl">/</span>
+                    <span className="text-orange-400">2</span>
+                  </div>
+                  <div className="text-xs text-slate-300 mt-1 font-scoreboard">Target 68 · Need 26 off 33b</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {[1, 4, 6, 7, 10].map((n) => (
+                  <div key={n} className="neu-btn py-2.5 rounded-xl text-center font-scoreboard text-lg font-bold text-white">
+                    {n}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* Game Mode Cards */}
+      {/* Feature Pillars */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center mb-10">
-          <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-orange-950/60 border border-orange-700/40 text-orange-400 text-[11px] font-bold uppercase tracking-widest mb-3">
-            <Star className="w-3 h-3" />
-            <span>Match Formats</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-display uppercase tracking-wider text-white font-bold">
-            Tournament Ready Match Formats
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Choose your battle style with backend-authoritative scoring
-          </p>
+          <h2 className="text-2xl sm:text-4xl font-display font-extrabold text-white">Built Like a Pro Cricket Platform</h2>
+          <p className="text-sm text-slate-300 mt-1">Real backend authority, adaptive intelligence, and live social rooms.</p>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Overs Mode Card */}
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-blue-800/40 hover:border-sky-500/50 transition-all duration-300 group">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600/30 to-cyan-500/20 border border-blue-500/40 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
-              ⏱️
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            { icon: BrainCircuit, title: 'Adaptive AI (5 Tiers)', desc: 'Frequency, recency decay, Markov transitions & phase context that remember you across matches.', color: 'text-violet-400' },
+            { icon: ShieldCheck, title: 'Fair Simultaneous Play', desc: 'Numbers stay secret on the server until both players lock in. Zero peeking or cheating.', color: 'text-[#00CFEA]' },
+            { icon: MessageSquare, title: 'Real-Time Room Chat', desc: 'Sanitized, rate-limited STOMP chat with live umpire event pills for wickets and sixes.', color: 'text-cyan-400' },
+            { icon: Radio, title: 'WebRTC Voice Chat', desc: 'True peer-to-peer mic audio with speaking indicators and STUN/TURN support.', color: 'text-orange-400' },
+          ].map(({ icon: Icon, title, desc, color }) => (
+            <div key={title} className="glass-card rounded-3xl p-5 space-y-2.5">
+              <Icon className={`w-7 h-7 ${color}`} />
+              <h3 className="text-base font-display font-bold text-white">{title}</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">{desc}</p>
             </div>
-            <h3 className="text-xl font-bold text-white mb-2 font-display uppercase tracking-wide">
-              Overs-Based Matches
-            </h3>
-            <p className="text-sm text-slate-300 mb-6 leading-relaxed">
-              Play classic cricket formats: 1 over blitz, 3 overs, 5 overs, 20 overs (T20), or 50 overs (ODI). Real-time cricket notation (0.1, 1.0, 4.5).
-            </p>
-            <div className="flex flex-wrap gap-2 mb-6">
-              {['1 Over Super Over', '3 Overs Blitz', '5 Overs Classic', 'T20 (20 Overs)'].map((badge) => (
-                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/80 border border-blue-800/80 text-sky-300">
-                  {badge}
-                </span>
-              ))}
-            </div>
-            <button
-              onClick={() => handleFormatSelect('OVERS')}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer"
-            >
-              <span>Configure Overs Match</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Wickets Mode Card */}
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-orange-800/40 hover:border-orange-500/50 transition-all duration-300 group">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-600/30 to-amber-500/20 border border-orange-500/40 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
-              🎯
-            </div>
-            <h3 className="text-xl font-bold text-white mb-2 font-display uppercase tracking-wide">
-              Wickets-Based Matches
-            </h3>
-            <p className="text-sm text-slate-300 mb-6 leading-relaxed">
-              No ball limits! Keep swinging until your wickets are exhausted. Play 1 wicket sudden-death, 3 wickets, 5 wickets, or a full 10 wickets marathon.
-            </p>
-            <div className="flex flex-wrap gap-2 mb-6">
-              {['1 Wicket Sudden Death', '3 Wickets Shootout', '5 Wickets', '10 Wickets Test'].map((badge) => (
-                <span key={badge} className="px-3 py-1 rounded-full text-xs font-semibold bg-orange-950/80 border border-orange-800/80 text-orange-300">
-                  {badge}
-                </span>
-              ))}
-            </div>
-            <button
-              onClick={() => handleFormatSelect('WICKETS')}
-              className="inline-flex items-center space-x-1.5 text-sm font-bold text-orange-400 hover:text-orange-300 transition cursor-pointer"
-            >
-              <span>Configure Wickets Match</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          ))}
         </div>
       </section>
 
-      {/* Rules Snapshot Banner */}
+      {/* How To Play */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="glass-panel-glow rounded-3xl p-6 sm:p-10">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
-            <div className="lg:col-span-2">
-              <div className="inline-flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">
-                <Zap className="w-4 h-4 text-amber-400" />
-                <span>How Hand Cricket Works</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-display uppercase tracking-wide text-white font-bold mb-4">
-                Simple To Learn, Impossible To Put Down
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-300">
-                <div className="bg-blue-950/50 p-3.5 rounded-xl border border-blue-900/50">
-                  <div className="font-bold text-sky-400 mb-1">1. Pick 1 to 10</div>
-                  Batter and bowler secretly select an integer between 1 and 10 simultaneously.
-                </div>
-                <div className="bg-red-950/50 p-3.5 rounded-xl border border-red-900/50">
-                  <div className="font-bold text-red-400 mb-1">2. Same Number = OUT!</div>
-                  If both players choose the same number, the batter is clean bowled! No runs awarded.
-                </div>
-                <div className="bg-orange-950/50 p-3.5 rounded-xl border border-orange-900/50">
-                  <div className="font-bold text-amber-400 mb-1">3. Different Number = RUNS!</div>
-                  If the numbers differ, the batter scores the exact number they picked.
-                </div>
-                <div className="bg-blue-950/50 p-3.5 rounded-xl border border-blue-900/50">
-                  <div className="font-bold text-cyan-400 mb-1">4. Chase The Target</div>
-                  Innings 2 sets a target = Innings 1 + 1. Reaching the target wins immediately!
-                </div>
-              </div>
+        <div className="glass-panel-glow rounded-3xl p-6 sm:p-10 grid grid-cols-1 md:grid-cols-4 gap-4">
+          {[
+            { step: '01', title: 'Pick 1 to 10', desc: 'Choose your number simultaneously with your opponent.', c: 'text-cyan-300' },
+            { step: '02', title: 'Different = Runs', desc: 'If picks differ, the batter scores the number they picked.', c: 'text-[#00CFEA]' },
+            { step: '03', title: 'Match = Wicket', desc: 'If both pick the same number, timber! Batter is out.', c: 'text-red-400' },
+            { step: '04', title: 'Chase & Win', desc: 'Beat the target score before wickets or overs run out.', c: 'text-amber-300' },
+          ].map((s) => (
+            <div key={s.step} className="neu-inset rounded-2xl p-4">
+              <div className={`font-scoreboard text-2xl font-bold ${s.c}`}>{s.step}</div>
+              <div className="text-sm font-bold text-white mt-1">{s.title}</div>
+              <p className="text-xs text-slate-300 mt-1">{s.desc}</p>
             </div>
-
-            <div className="text-center lg:border-l lg:border-blue-800/40 lg:pl-8">
-              <div className="text-5xl mb-3">🏆</div>
-              <div className="text-lg font-bold text-white mb-1">Become The Arena Champion</div>
-              <p className="text-xs text-slate-400 mb-5">
-                Compete on global leaderboards and track your match history.
-              </p>
-              <Link
-                to="/register"
-                onClick={() => sound.playClick()}
-                className="w-full py-3 px-6 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/60 transition-all hover:scale-105 active:scale-95 block"
-              >
-                Create Free Account
-              </Link>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
 
-      {/* Top 5 Leaderboard Preview */}
+      {/* Top Champions */}
       {topPlayers.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="glass-panel rounded-3xl p-6 sm:p-8">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center space-x-2.5">
-                <Trophy className="w-6 h-6 text-amber-400" />
-                <h3 className="text-xl font-display uppercase tracking-wider text-white font-bold">
-                  Top Arena Champions
-                </h3>
-              </div>
-              <Link
-                to="/leaderboard"
-                onClick={() => sound.playClick()}
-                className="text-xs font-bold text-sky-400 hover:text-sky-300 transition"
-              >
-                View Full Leaderboard →
-              </Link>
+          <div className="glass-panel rounded-3xl p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-display font-bold text-white flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-amber-400" />
+                <span>Top Arena Champions</span>
+              </h2>
+              <Link to="/leaderboard" className="text-xs font-bold text-[#00CFEA] hover:underline">Full Leaderboard →</Link>
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-              {topPlayers.map((p, idx) => (
-                <div key={idx} className={`rounded-xl p-3 text-center border transition-all ${
-                  idx === 0
-                    ? 'bg-gradient-to-b from-amber-950/60 to-orange-950/60 border-amber-700/50'
-                    : 'bg-blue-950/40 border-blue-900/50'
-                }`}>
-                  <div className={`text-xs font-bold mb-1 ${idx === 0 ? 'text-amber-400' : 'text-sky-400'}`}>
-                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${p.rank}`}
-                  </div>
-                  <div className="text-sm font-bold text-white truncate">{p.username}</div>
-                  <div className="text-xs text-slate-400 mt-1 font-scoreboard">
-                    <span className="text-orange-400 font-bold">{p.matchesWon}</span> Wins • <span className="text-slate-300">{p.winPercentage}%</span>
-                  </div>
+              {topPlayers.map((p, i) => (
+                <div key={p.userId || i} className="neu-inset rounded-2xl p-3.5 text-center">
+                  <div className="text-lg">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${p.rank}`}</div>
+                  <div className="text-xs font-bold text-white truncate mt-1">{p.username}</div>
+                  <div className="text-[11px] font-scoreboard text-[#00CFEA]">{p.matchesWon} Wins · {p.winPercentage}%</div>
                 </div>
               ))}
             </div>
           </div>
         </section>
       )}
+
+      {/* FAQ */}
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 space-y-3">
+        <h2 className="text-2xl font-display font-extrabold text-center text-white mb-4 flex items-center justify-center gap-2">
+          <Zap className="w-5 h-5 text-[#00CFEA]" />
+          <span>Frequently Asked Questions</span>
+        </h2>
+        {FAQS.map((item, idx) => (
+          <div key={idx} className="glass-panel rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
+              className="w-full px-5 py-3.5 flex items-center justify-between text-left text-sm font-bold text-white cursor-pointer"
+            >
+              <span>{item.q}</span>
+              {openFaq === idx ? <ChevronUp className="w-4 h-4 text-[#00CFEA]" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+            </button>
+            {openFaq === idx && (
+              <div className="px-5 pb-4 text-xs text-slate-300 leading-relaxed">{item.a}</div>
+            )}
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

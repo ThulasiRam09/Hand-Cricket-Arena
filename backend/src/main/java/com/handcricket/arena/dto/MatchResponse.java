@@ -14,6 +14,9 @@ public record MatchResponse(
         FormatType formatType,
         Integer oversLimit,
         Integer wicketsLimit,
+        int inningsCount,
+        String aiDifficulty,
+        boolean voiceChatEnabled,
         MatchStatus status,
         int currentInnings,
         String winnerName,
@@ -28,6 +31,14 @@ public record MatchResponse(
         boolean opponentMoveLocked,
         Integer targetRuns,
         Integer runsNeeded,
-        Integer ballsRemaining
+        Integer ballsRemaining,
+        Long tossWinnerPlayerId,
+        String tossDecision,
+        Long eventSequence,
+        List<SmartNotificationDto> smartNotifications,
+        OverSummaryDto completedOver,
+        List<MilestoneDto> milestones,
+        MilestoneDto latestMilestone,
+        List<MatchEventDto> events
 ) {
 }

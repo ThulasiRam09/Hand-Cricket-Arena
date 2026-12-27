@@ -3,24 +3,32 @@ package com.handcricket.arena.game;
 public record MatchRuleConfig(
         FormatType formatType,
         Integer oversLimit,
-        Integer wicketsLimit
+        Integer wicketsLimit,
+        int inningsCount
 ) {
+    public MatchRuleConfig(FormatType formatType, Integer oversLimit, Integer wicketsLimit) {
+        this(formatType, oversLimit, wicketsLimit, 2);
+    }
+
     public MatchRuleConfig {
         if (formatType == null) {
             formatType = FormatType.OVERS;
         }
+        if (inningsCount != 1 && inningsCount != 2) {
+            inningsCount = 2;
+        }
         if (formatType == FormatType.OVERS) {
             if (oversLimit == null || oversLimit <= 0) {
-                oversLimit = 5; // Default 5 overs
+                oversLimit = 5;
             }
             if (wicketsLimit == null || wicketsLimit <= 0) {
-                wicketsLimit = 10; // Default 10 wickets for overs mode
+                wicketsLimit = 10;
             }
         } else if (formatType == FormatType.WICKETS) {
             if (wicketsLimit == null || wicketsLimit <= 0) {
-                wicketsLimit = 3; // Default 3 wickets
+                wicketsLimit = 3;
             }
-            oversLimit = null; // No over limit in wickets-based mode
+            oversLimit = null;
         }
     }
 
@@ -30,6 +38,10 @@ public record MatchRuleConfig(
 
     public boolean isWicketsBased() {
         return formatType == FormatType.WICKETS;
+    }
+
+    public boolean isSingleInnings() {
+        return inningsCount == 1;
     }
 
     public int getMaxBalls() {

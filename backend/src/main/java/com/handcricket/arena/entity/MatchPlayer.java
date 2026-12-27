@@ -40,6 +40,9 @@ public class MatchPlayer {
     @Column(name = "balls_faced")
     private int ballsFaced = 0;
 
+    @Column(name = "wickets_taken", nullable = false)
+    private int wicketsTaken = 0;
+
     @Column(name = "is_ready", nullable = false)
     private boolean ready = false;
 
@@ -137,6 +140,18 @@ public class MatchPlayer {
 
     public void setBallsFaced(int ballsFaced) {
         this.ballsFaced = ballsFaced;
+    }
+
+    public int getWicketsTaken() {
+        return wicketsTaken;
+    }
+
+    public void setWicketsTaken(int wicketsTaken) {
+        this.wicketsTaken = wicketsTaken;
+    }
+
+    public void incrementWicketsTaken() {
+        this.wicketsTaken++;
     }
 
     public boolean isReady() {

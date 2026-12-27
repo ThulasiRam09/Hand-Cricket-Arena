@@ -4,20 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏏</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#060B18" />
-    <title>HandCricket Arena | Real-time Multiplayer Cricket</title>
-    <!-- Fix for SockJS/Vite global reference -->
+    <meta name="theme-color" content="#101820" />
+    <meta name="description" content="HandCricket Arena — Every Number Has a Story. Every Match Is a Battle. Play adaptive AI or challenge friends live with real-time chat and WebRTC voice." />
+    <title>HandCricket Arena | Every Number Has a Story</title>
     <script>
       if (typeof window !== 'undefined') {
         window.global = window;
       }
+      try {
+        const savedTheme = localStorage.getItem('hca_theme');
+        if (savedTheme === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch (_) {}
     </script>
-    <!-- Google Fonts: Inter & Rajdhani for cricket scoreboard typography -->
+    <!-- Google Fonts: Inter, Manrope, Outfit, Space Grotesk, Rajdhani -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@600;700;800&family=Teko:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&family=Outfit:wght@500;600;700;800&family=Rajdhani:wght@600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   </head>
-  <body class="bg-[#060B18] text-slate-100 min-h-screen selection:bg-blue-600 selection:text-white font-sans antialiased">
+  <body class="min-h-screen font-sans antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

@@ -1,17 +1,12 @@
 import React from 'react';
-import { Shield, Target, Flame, Activity, Zap, Trophy } from 'lucide-react';
-import RunTrendChart from './RunTrendChart';
+import { Shield, Target, Flame, Activity, Zap, Bot } from 'lucide-react';
 
-function useCountUp(target, duration = 650) {
+function useCountUp(target, duration = 380) {
   const [value, setValue] = React.useState(target);
-
   React.useEffect(() => {
     const from = value;
     const to = target;
-    if (from === to) {
-      setValue(to);
-      return;
-    }
+    if (from === to) return;
     let raf;
     const start = performance.now();
     const tick = (now) => {
@@ -25,11 +20,33 @@ function useCountUp(target, duration = 650) {
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, duration]);
-
   return value;
 }
 
-export default function Scoreboard({ matchState, deliveries = [] }) {
+function PlayerAvatar({ player, fallbackEmoji, ringClass }) {
+  if (player?.avatarUrl) {
+    return (
+      <img
+        src={player.avatarUrl}
+        alt={player.playerName || 'Player'}
+        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border ${ringClass} shrink-0`}
+      />
+    );
+  }
+  const initials = (player?.playerName || fallbackEmoji)
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+  return (
+    <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-sm font-extrabold border ${ringClass} shrink-0`}>
+      {player?.isComputer ? <Bot className="w-4 h-4" /> : (initials || fallbackEmoji)}
+    </div>
+  );
+}
+
+export default function Scoreboard({ matchState, disconnectedPlayerIds = [] }) {
   const {
     formatType,
     oversLimit,
@@ -39,7 +56,9 @@ export default function Scoreboard({ matchState, deliveries = [] }) {
     players = [],
     targetRuns,
     runsNeeded,
-    ballsRemaining
+    ballsRemaining,
+    aiDifficulty,
+    matchMode,
   } = matchState || {};
 
   const currentInningsData = innings.find((i) => i.inningsNumber === currentInnings) || {};
@@ -48,146 +67,162 @@ export default function Scoreboard({ matchState, deliveries = [] }) {
     wicketsLost = 0,
     oversNotation = '0.0',
     ballsFaced = 0,
+    battingPlayerId,
+    bowlingPlayerId,
     battingPlayerName = 'Batter',
-    bowlingPlayerName = 'Bowler'
+    bowlingPlayerName = 'Bowler',
   } = currentInningsData;
 
   const animatedRuns = useCountUp(totalRuns);
   const animatedWickets = useCountUp(wicketsLost);
 
+  if (!matchState) return null;
+
+  const batterPlayer = players.find((p) => p.id === battingPlayerId) || { playerName: battingPlayerName };
+  const bowlerPlayer = players.find((p) => p.id === bowlingPlayerId) || { playerName: bowlingPlayerName };
+
   const crr = ballsFaced > 0 ? ((totalRuns / ballsFaced) * 6).toFixed(2) : '0.00';
-  const rrr = ballsRemaining && ballsRemaining > 0 && runsNeeded !== undefined && runsNeeded !== null
+  const strikeRate = ballsFaced > 0 ? ((totalRuns / ballsFaced) * 100).toFixed(1) : '0.0';
+  const rrr = currentInnings === 2 && ballsRemaining && ballsRemaining > 0 && runsNeeded != null
     ? ((runsNeeded / ballsRemaining) * 6).toFixed(2)
     : null;
 
   const maxWickets = wicketsLimit || 10;
-  const maxOvers = oversLimit ? `${oversLimit}.0` : 'No Limit';
+  const wicketsLeft = Math.max(0, maxWickets - wicketsLost);
+  const maxOvers = oversLimit ? `${oversLimit}.0` : null;
   const isChase = currentInnings === 2;
-
-  if (!matchState) return null;
+  const bowlerDisconnected = bowlerPlayer?.id && disconnectedPlayerIds.includes(bowlerPlayer.id);
+  const batterDisconnected = batterPlayer?.id && disconnectedPlayerIds.includes(batterPlayer.id);
 
   return (
-    <div className="glass-panel-glow rounded-2xl p-4 sm:p-6 mb-6 relative overflow-hidden">
-      {/* Top Banner: Match Format & Innings */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-800/50 pb-3 mb-4">
-        <div className="flex items-center space-x-2">
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-blue-600/20 text-sky-300 border border-blue-500/40">
-            {formatType === 'OVERS' ? `${oversLimit} OVERS MATCH` : `${wicketsLimit} WICKETS MODE`}
+    <div className="glass-panel-glow rounded-2xl p-3 sm:p-4 relative overflow-hidden">
+      {/* Top Broadcast Meta Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-white/10">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-[#00CFEA]">
+            Current Score
           </span>
-          <span className={`text-xs font-semibold uppercase tracking-wider ${
-            isChase ? 'text-orange-400' : 'text-slate-400'
-          }`}>
-            {currentInnings === 1 ? '1st Innings' : '2nd Innings (Chase)'}
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#00CFEA]/18 text-[#00CFEA] border border-[#00CFEA]/35">
+            {formatType === 'OVERS' ? `${oversLimit} OVERS` : `${wicketsLimit} WICKETS`}
+          </span>
+          <span className={`text-[10px] font-bold uppercase tracking-wider ${isChase ? 'text-[#FF7A1A]' : 'text-slate-300'}`}>
+            {isChase ? '2nd Innings · Chase' : '1st Innings'}
           </span>
         </div>
 
-        <div className="flex items-center space-x-4 text-xs font-medium text-sky-300/80">
-          <div className="flex items-center space-x-1">
-            <Activity className="w-3.5 h-3.5 text-sky-400" />
-            <span>CRR: <strong className="text-white font-scoreboard">{crr}</strong></span>
-          </div>
+        <div className="flex items-center gap-3 text-[11px] font-medium text-slate-300">
+          <span className="flex items-center gap-1">
+            <Activity className="w-3 h-3 text-[#00CFEA]" />
+            CRR <strong className="text-white font-scoreboard text-sm ml-0.5">{crr}</strong>
+          </span>
           {rrr && (
-            <div className="flex items-center space-x-1 text-orange-300">
-              <Flame className="w-3.5 h-3.5 text-orange-400" />
-              <span>RRR: <strong className="text-white font-scoreboard">{rrr}</strong></span>
-            </div>
+            <span className="flex items-center gap-1 text-[#FF9D42]">
+              <Flame className="w-3 h-3 text-[#FF7A1A]" />
+              RRR <strong className="text-white font-scoreboard text-sm ml-0.5">{rrr}</strong>
+            </span>
           )}
-          <div className="flex items-center space-x-1 text-slate-300">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>Balls: <strong className="text-white font-scoreboard">{ballsFaced}</strong></span>
-          </div>
+          <span className="flex items-center gap-1">
+            <Zap className="w-3 h-3 text-[#00CFEA]" />
+            Wkts Left <strong className="text-white font-scoreboard text-sm ml-0.5">{wicketsLeft}</strong>
+          </span>
         </div>
       </div>
 
-      {/* Main Scoreboard Display */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-        {/* Batting Team Card */}
-        <div className="bg-blue-950/60 border border-blue-700/40 rounded-xl p-3.5 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-sky-500/20 border border-sky-500/50 flex items-center justify-center text-lg shrink-0">
-            🏏
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold uppercase tracking-widest text-sky-400 flex items-center space-x-1">
-              <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
-              <span>Batting</span>
-            </div>
-            <div className="text-base font-bold text-white truncate">{battingPlayerName}</div>
-            <div className="text-xs text-slate-400 font-scoreboard">
-              Striking in Innings {currentInnings}
-            </div>
-          </div>
+      {/* Hero Score & Overs */}
+      <div className="flex flex-col items-center justify-center py-0.5">
+        <div
+          className="font-scoreboard text-4xl sm:text-5xl xl:text-6xl font-extrabold leading-none tracking-tight flex items-baseline gap-1.5"
+          key={`${totalRuns}-${wicketsLost}`}
+        >
+          <span className="text-[#FF7A1A]">{animatedRuns}</span>
+          <span className="text-slate-500 text-2xl sm:text-3xl">/</span>
+          <span className="text-white">{animatedWickets}</span>
         </div>
+        <div className="font-scoreboard text-xs sm:text-sm font-bold text-slate-200 mt-1 flex items-center gap-1.5">
+          <span className="text-[#00CFEA]">{oversNotation}</span>
+          {maxOvers ? (
+            <span className="text-slate-400">/ {maxOvers} OVERS</span>
+          ) : (
+            <span className="text-slate-400">OVERS ({ballsFaced} BALLS)</span>
+          )}
+        </div>
+      </div>
 
-        {/* Center Mega Score Counter */}
-        <div className="text-center py-2">
-          <div className="font-scoreboard text-5xl sm:text-6xl font-bold tracking-tight text-white flex items-baseline justify-center space-x-2 animate-scoreBump" key={`${animatedRuns}-${animatedWickets}`}>
-            <span className="bg-gradient-to-r from-sky-400 to-blue-400 bg-clip-text text-transparent">{animatedRuns}</span>
-            <span className="text-slate-500 text-3xl sm:text-4xl">/</span>
-            <span className="text-orange-400">{animatedWickets}</span>
-          </div>
-          <div className="font-scoreboard text-sm sm:text-base font-semibold text-slate-300 mt-1">
-            Overs: <span className="text-sky-300 font-bold">{oversNotation}</span>
-            {formatType === 'OVERS' && (
-              <span className="text-slate-500"> / {maxOvers}</span>
+      {/* Chase Strip (only visible in 2nd innings) */}
+      {isChase && targetRuns != null && (
+        <div className="mt-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF7A1A]/18 via-[#17212B]/80 to-[#00CFEA]/18 border border-[#FF7A1A]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="flex items-center gap-1.5 font-semibold text-slate-200">
+            <Target className="w-3.5 h-3.5 text-[#FF7A1A]" />
+            Target: <strong className="text-white font-scoreboard text-sm">{targetRuns}</strong>
+          </span>
+          <span className="font-bold text-[#00CFEA]">
+            <strong className="font-scoreboard text-sm text-white">{runsNeeded}</strong> needed
+            {ballsRemaining != null && (
+              <> · <strong className="font-scoreboard text-sm text-white">{ballsRemaining}</strong> balls</>
             )}
-            <span className="mx-2 text-slate-600">•</span>
-            Wickets Left: <span className="text-orange-300 font-bold">{Math.max(0, maxWickets - wicketsLost)}</span>
-          </div>
-        </div>
-
-        {/* Bowling Team Card */}
-        <div className="bg-orange-950/40 border border-orange-800/40 rounded-xl p-3.5 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-lg shrink-0">
-            ⚾
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold uppercase tracking-widest text-orange-400 flex items-center space-x-1">
-              <Shield className="w-3 h-3 text-orange-400" />
-              <span>Bowling</span>
-            </div>
-            <div className="text-base font-bold text-white truncate">{bowlingPlayerName}</div>
-            <div className="text-xs text-slate-400 font-scoreboard">
-              Defending the target
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Run Trend Analytics Chart */}
-      <div className="mt-5 pt-4 border-t border-blue-800/50">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center space-x-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">
-            <Activity className="w-3.5 h-3.5 text-sky-400" />
-            <span>Run Trend — deliveries</span>
-          </div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Live</span>
-        </div>
-        <RunTrendChart deliveries={deliveries} />
-      </div>
-
-      {/* Chasing Target Banner (Innings 2) */}
-      {isChase && targetRuns && (
-        <div className="mt-4 pt-3 border-t border-orange-800/40 bg-gradient-to-r from-orange-950/40 to-amber-950/30 rounded-xl p-3 text-center flex flex-wrap items-center justify-center gap-3 sm:gap-6">
-          <div className="flex items-center space-x-2 text-sm font-semibold text-sky-200">
-            <Target className="w-4 h-4 text-sky-400" />
-            <span>Target: <strong className="text-white font-scoreboard text-base">{targetRuns}</strong></span>
-          </div>
-          <div className="text-sm font-medium text-orange-200">
-            Need <strong className="text-orange-400 font-bold font-scoreboard text-base">{runsNeeded}</strong> runs
-            {ballsRemaining !== null && ballsRemaining !== undefined && (
-              <span> from <strong className="text-white font-bold font-scoreboard">{ballsRemaining}</strong> balls</span>
-            )}
-          </div>
+          </span>
         </div>
       )}
 
-      {/* Trophy strip when match is close to finish — decorative */}
-      {currentInningsData.wicketsLost >= Math.max(0, (wicketsLimit || 10) - 2) && currentInningsData.wicketsLost > 0 && (
-        <div className="mt-3 flex items-center justify-center space-x-2 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-          <Trophy className="w-3.5 h-3.5 text-amber-400" />
-          <span>Pressure situation — wicket watch active</span>
+      {/* Unmistakable BATTER vs BOWLER Player Cards */}
+      <div className="grid grid-cols-2 gap-2.5 mt-2.5">
+        {/* BATTER Card */}
+        <div className="neu-inset rounded-xl p-2 sm:p-2.5 border border-[#FF7A1A]/35 flex items-center gap-2.5 min-w-0">
+          <PlayerAvatar
+            player={batterPlayer}
+            fallbackEmoji="🏏"
+            ringClass="bg-[#FF7A1A]/20 border-[#FF7A1A]/55 text-[#FF9D42]"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[9px] font-extrabold uppercase tracking-widest text-[#FF7A1A]">
+                BATTER
+              </span>
+              {matchMode === 'MULTIPLAYER' && (
+                <span className={`w-1.5 h-1.5 rounded-full ${batterDisconnected ? 'bg-red-400' : 'bg-[#00CFEA]'}`} />
+              )}
+              {batterPlayer.isComputer && aiDifficulty && (
+                <span className="px-1.5 rounded bg-[#FF7A1A]/15 text-[9px] font-bold text-[#FF9D42] hidden sm:inline">
+                  {aiDifficulty}
+                </span>
+              )}
+            </div>
+            <div className="text-xs sm:text-sm font-bold text-white truncate">{battingPlayerName}</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-300 font-medium truncate">
+              <strong className="text-white">{totalRuns}</strong> runs · {ballsFaced} balls
+              <span className="hidden sm:inline"> · SR {strikeRate}</span>
+            </div>
+          </div>
         </div>
-      )}
+
+        {/* BOWLER Card */}
+        <div className="neu-inset rounded-xl p-2 sm:p-2.5 border border-[#00CFEA]/35 flex items-center gap-2.5 min-w-0">
+          <PlayerAvatar
+            player={bowlerPlayer}
+            fallbackEmoji="⚾"
+            ringClass="bg-[#00CFEA]/20 border-[#00CFEA]/55 text-[#00CFEA]"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[9px] font-extrabold uppercase tracking-widest text-[#00CFEA] flex items-center gap-0.5">
+                <Shield className="w-2.5 h-2.5" /> BOWLER
+              </span>
+              {matchMode === 'MULTIPLAYER' && (
+                <span className={`w-1.5 h-1.5 rounded-full ${bowlerDisconnected ? 'bg-red-400' : 'bg-[#00CFEA]'}`} />
+              )}
+              {bowlerPlayer.isComputer && aiDifficulty && (
+                <span className="px-1.5 rounded bg-[#00CFEA]/15 text-[9px] font-bold text-[#00CFEA] hidden sm:inline">
+                  {aiDifficulty}
+                </span>
+              )}
+            </div>
+            <div className="text-xs sm:text-sm font-bold text-white truncate">{bowlingPlayerName}</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-300 font-medium truncate">
+              <strong className="text-white">{wicketsLost}</strong> wickets · {totalRuns} conceded
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

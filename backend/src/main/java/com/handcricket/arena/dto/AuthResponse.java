@@ -6,9 +6,15 @@ public record AuthResponse(
         Long userId,
         String username,
         String email,
-        String role
+        String role,
+        boolean emailVerified,
+        boolean requiresVerification
 ) {
     public AuthResponse(String token, Long userId, String username, String email, String role) {
-        this(token, "Bearer", userId, username, email, role);
+        this(token, "Bearer", userId, username, email, role, true, false);
+    }
+
+    public AuthResponse(String token, Long userId, String username, String email, String role, boolean emailVerified, boolean requiresVerification) {
+        this(token, "Bearer", userId, username, email, role, emailVerified, requiresVerification);
     }
 }

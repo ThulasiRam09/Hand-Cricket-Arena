@@ -17,7 +17,20 @@ export default defineConfig({
         target: 'http://localhost:9090',
         ws: true,
         changeOrigin: true
+      },
+      '/oauth2': {
+        target: 'http://localhost:9090',
+        changeOrigin: true
+      },
+      '/login/oauth2': {
+        target: 'http://localhost:9090',
+        changeOrigin: true
       }
     }
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js'
   }
 });

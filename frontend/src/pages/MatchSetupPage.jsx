@@ -21,6 +21,8 @@ export default function MatchSetupPage() {
   const [wicketsLimit, setWicketsLimit] = useState(10);
   const [customOvers, setCustomOvers] = useState('');
   const [customWickets, setCustomWickets] = useState('');
+  const [inningsCount, setInningsCount] = useState(2);
+  const [voiceChatEnabled, setVoiceChatEnabled] = useState(true);
   const [tossOption, setTossOption] = useState('TOSS'); // 'TOSS', 'BAT', 'BOWL'
   const [isTossOpen, setIsTossOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -58,8 +60,11 @@ export default function MatchSetupPage() {
       formatType: format,
       oversLimit: format === 'OVERS' ? effectiveOvers : null,
       wicketsLimit: effectiveWickets,
+      inningsCount,
+      voiceChatEnabled,
       userBatsFirst: userBatsFirst,
-      computerStrategy: 'RANDOM'
+      computerStrategy: 'INTERMEDIATE',
+      aiDifficulty: 'INTERMEDIATE',
     };
 
     try {
@@ -222,6 +227,52 @@ export default function MatchSetupPage() {
             />
           </div>
         )}
+
+        {/* Innings & Voice Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>Innings Mode</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[1, 2].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => { sound.playClick(); setInningsCount(cnt); }}
+                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                    inningsCount === cnt ? activeBtnClass : inactiveBtnClass
+                  }`}
+                >
+                  {cnt === 1 ? 'Single Innings' : 'Two Innings'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {mode === 'MULTIPLAYER' && (
+            <div>
+              <label className={labelClass}>Voice Chat (WebRTC)</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { sound.playClick(); setVoiceChatEnabled(true); }}
+                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                    voiceChatEnabled ? activeBtnClass : inactiveBtnClass
+                  }`}
+                >
+                  🎙️ Enabled
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { sound.playClick(); setVoiceChatEnabled(false); }}
+                  className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                    !voiceChatEnabled ? activeOrangeClass : inactiveBtnClass
+                  }`}
+                >
+                  Text Only
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Toss & Batting Order */}
         {mode === 'COMPUTER' && (

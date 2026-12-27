@@ -65,6 +65,13 @@ public class GameEngine {
                 inningsState.setStatus(InningsStatus.COMPLETED);
                 inningsState.setCompletionReason("OVERS_EXHAUSTED");
             }
+
+            if (inningsCompleted && rules.isSingleInnings()) {
+                String oversStr = CricketNotationHelper.toOversNotation(currentBalls);
+                matchCompleted = true;
+                matchResultType = MatchResultType.WON;
+                matchResultSummary = "Single Innings Complete! Final Score: " + currentRuns + "/" + currentWickets + " (" + oversStr + " overs).";
+            }
         } else {
             // Second Innings (Chasing)
             if (target != null && currentRuns >= target) {

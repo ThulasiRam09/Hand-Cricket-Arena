@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.auth.require-email-verification=false")
 @AutoConfigureMockMvc
 @DisplayName("Full-Stack Match and Auth Integration Tests")
 class MatchControllerIntegrationTest {

@@ -2,10 +2,10 @@ package com.handcricket.arena.mapper;
 
 import com.handcricket.arena.dto.*;
 import com.handcricket.arena.entity.*;
-import com.handcricket.arena.game.CricketNotationHelper;
-import com.handcricket.arena.game.FormatType;
-import com.handcricket.arena.game.MatchResultType;
-import com.handcricket.arena.game.MatchStatus;
+import com.handcricket.arena.game.*;
+import com.handcricket.arena.repository.MatchEventRepository;
+import com.handcricket.arena.repository.MilestoneEventRepository;
+import com.handcricket.arena.service.OnlinePresenceService;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -13,6 +13,23 @@ import java.util.List;
 
 @Component
 public class MatchMapper {
+
+    private final MatchEventEngine matchEventEngine;
+    private final MilestoneEventRepository milestoneEventRepository;
+    private final MatchEventRepository matchEventRepository;
+    private final OnlinePresenceService onlinePresenceService;
+
+    public MatchMapper(
+            MatchEventEngine matchEventEngine,
+            MilestoneEventRepository milestoneEventRepository,
+            MatchEventRepository matchEventRepository,
+            OnlinePresenceService onlinePresenceService
+    ) {
+        this.matchEventEngine = matchEventEngine;
+        this.milestoneEventRepository = milestoneEventRepository;
+        this.matchEventRepository = matchEventRepository;
+        this.onlinePresenceService = onlinePresenceService;
+    }
 
     public DeliveryDto toDeliveryDto(Delivery delivery) {
         if (delivery == null) return null;
@@ -59,25 +76,78 @@ public class MatchMapper {
     public MatchPlayerDto toMatchPlayerDto(MatchPlayer mp) {
         if (mp == null) return null;
         Long userId = mp.getUser() != null ? mp.getUser().getId() : null;
+        String avatarUrl = mp.getUser() != null ? mp.getUser().getAvatarUrl() : null;
+        boolean online = mp.isComputer() || (userId != null && onlinePresenceService.isOnline(userId, mp.getUser().getLastActiveAt()));
         return new MatchPlayerDto(
                 mp.getId(),
                 userId,
                 mp.getPlayerName(),
+                avatarUrl,
                 mp.isComputer(),
                 mp.getBattingOrder() != null ? mp.getBattingOrder() : 1,
                 mp.getFinalScore(),
                 mp.getWicketsLost(),
                 mp.getBallsFaced(),
+                mp.getWicketsTaken(),
                 mp.isReady(),
+                online,
                 mp.getResult()
         );
     }
 
+    public MilestoneDto toMilestoneDto(MilestoneEvent me) {
+        if (me == null) return null;
+        String avatarUrl = (me.getMatchPlayer() != null && me.getMatchPlayer().getUser() != null)
+                ? me.getMatchPlayer().getUser().getAvatarUrl()
+                : null;
+        Long playerId = me.getMatchPlayer() != null ? me.getMatchPlayer().getId() : null;
+        return new MilestoneDto(
+                me.getId(),
+                me.getInningsNumber(),
+                playerId,
+                me.getPlayerName(),
+                avatarUrl,
+                me.isComputer(),
+                me.getMilestoneRuns(),
+                matchEventEngine.milestoneTier(me.getMilestoneRuns()),
+                me.getScoreAtMilestone(),
+                me.getBallsAtMilestone(),
+                me.getCreatedAt()
+        );
+    }
+
+    public MatchEventDto toMatchEventDto(MatchEvent ev) {
+        if (ev == null) return null;
+        return new MatchEventDto(
+                ev.getId(),
+                ev.getInningsNumber(),
+                ev.getDeliveryNumber(),
+                ev.getEventType(),
+                ev.getActorPlayerId(),
+                ev.getActorName(),
+                ev.getTitle(),
+                ev.getMessage(),
+                ev.getSequenceNumber(),
+                ev.getCreatedAt()
+        );
+    }
+
     public MatchResponse toMatchResponse(Match match, Long currentUserId, boolean opponentMoveLocked) {
-        return toMatchResponse(match, currentUserId, null, opponentMoveLocked);
+        return toMatchResponse(match, currentUserId, null, opponentMoveLocked, null, null);
     }
 
     public MatchResponse toMatchResponse(Match match, Long currentUserId, String guestToken, boolean opponentMoveLocked) {
+        return toMatchResponse(match, currentUserId, guestToken, opponentMoveLocked, null, null);
+    }
+
+    public MatchResponse toMatchResponse(
+            Match match,
+            Long currentUserId,
+            String guestToken,
+            boolean opponentMoveLocked,
+            MilestoneDto latestMilestoneOverride,
+            OverSummaryDto completedOverOverride
+    ) {
         if (match == null) return null;
 
         List<MatchPlayerDto> playerDtos = match.getPlayers().stream()
@@ -105,10 +175,10 @@ public class MatchMapper {
             }
         }
 
-        // Determine user role in current innings
         String role = "SPECTATOR";
+        int currentInnNum = match.getCurrentInnings() != null ? match.getCurrentInnings() : 1;
         Innings currentInnings = match.getInnings().stream()
-                .filter(i -> i.getInningsNumber() == (match.getCurrentInnings() != null ? match.getCurrentInnings() : 1))
+                .filter(i -> i.getInningsNumber() == currentInnNum)
                 .findFirst()
                 .orElse(null);
 
@@ -145,7 +215,6 @@ public class MatchMapper {
                     role = "BOWLING";
                 }
             } else {
-                // Single-player computer mode without login (guest)
                 if (match.getPlayers().size() == 2 && match.getPlayers().stream().anyMatch(MatchPlayer::isComputer)) {
                     MatchPlayer human = match.getPlayers().stream().filter(p -> !p.isComputer()).findFirst().orElse(null);
                     if (human != null && currentInnings.getBattingPlayer() != null && human.getId().equals(currentInnings.getBattingPlayer().getId())) {
@@ -157,6 +226,20 @@ public class MatchMapper {
             }
         }
 
+        List<SmartNotificationDto> smartNotifications = matchEventEngine.computeSmartNotifications(match, currentInnings, role);
+        OverSummaryDto completedOver = completedOverOverride != null
+                ? completedOverOverride
+                : matchEventEngine.computeCompletedOver(match, currentInnings);
+
+        List<MilestoneDto> milestones = match.getId() != null
+                ? milestoneEventRepository.findByMatchIdOrderByCreatedAtAsc(match.getId()).stream().map(this::toMilestoneDto).toList()
+                : Collections.emptyList();
+
+        List<MatchEventDto> events = match.getId() != null
+                ? matchEventRepository.findTop40ByMatchIdOrderBySequenceNumberDesc(match.getId()).stream().map(this::toMatchEventDto).toList()
+                : Collections.emptyList();
+
+        long eventSequence = events.isEmpty() ? 0L : (events.get(0).sequenceNumber() != null ? events.get(0).sequenceNumber() : 0L);
         boolean canSubmit = match.getStatus() == MatchStatus.IN_PROGRESS;
 
         return new MatchResponse(
@@ -166,8 +249,11 @@ public class MatchMapper {
                 match.getFormatType(),
                 match.getOversLimit(),
                 match.getWicketsLimit(),
+                match.getInningsCount(),
+                match.getAiDifficulty(),
+                match.isVoiceChatEnabled(),
                 match.getStatus(),
-                match.getCurrentInnings() != null ? match.getCurrentInnings() : 1,
+                currentInnNum,
                 winnerName,
                 match.getResultSummary(),
                 match.getCreatedAt(),
@@ -180,7 +266,15 @@ public class MatchMapper {
                 opponentMoveLocked,
                 targetRuns,
                 runsNeeded,
-                ballsRemaining
+                ballsRemaining,
+                match.getTossWinnerPlayerId(),
+                match.getTossDecision(),
+                eventSequence,
+                smartNotifications,
+                completedOver,
+                milestones,
+                latestMilestoneOverride,
+                events
         );
     }
 
@@ -212,6 +306,10 @@ public class MatchMapper {
             }
         }
 
+        List<MilestoneDto> milestones = match.getId() != null
+                ? milestoneEventRepository.findByMatchIdOrderByCreatedAtAsc(match.getId()).stream().map(this::toMilestoneDto).toList()
+                : Collections.emptyList();
+
         return new ScorecardResponse(
                 match.getId(),
                 match.getRoomCode(),
@@ -219,13 +317,17 @@ public class MatchMapper {
                 match.getFormatType(),
                 match.getOversLimit(),
                 match.getWicketsLimit(),
+                match.getInningsCount(),
+                match.getAiDifficulty(),
                 match.getStatus(),
                 winnerName,
                 match.getResultSummary(),
+                matchEventEngine.computeVictoryType(match),
                 match.getStartedAt(),
                 match.getCompletedAt(),
                 playerDtos,
-                inningsDtos
+                inningsDtos,
+                milestones
         );
     }
 }

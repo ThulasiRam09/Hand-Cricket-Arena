@@ -1,15 +1,43 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { useMatchGuard } from '../context/MatchGuardContext';
+import { api } from '../services/api';
 import { sound } from '../utils/sound';
-import { Trophy, History, BookOpen, Volume2, VolumeX, User, LogOut, Swords, Menu, X, Sparkles } from 'lucide-react';
+import UserMenu from './UserMenu';
+import {
+  Trophy, History, BookOpen, Volume2, VolumeX, Menu, X, Sun, Moon,
+  LayoutDashboard, Bot, Users, BrainCircuit, Bell, Settings, LogOut
+} from 'lucide-react';
 
 export default function Navbar() {
-  const { user, isAuthenticated, isGuest, logout } = useAuth();
+  const { user, isAuthenticated, loading, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { attemptLeaveMatch } = useMatchGuard();
   const navigate = useNavigate();
   const location = useLocation();
   const [muted, setMuted] = useState(sound.isSoundMuted());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!isAuthenticated) { setUnreadCount(0); return; }
+    api.getNotifications().then((d) => setUnreadCount(d?.unreadCount || 0)).catch(() => {});
+  }, [isAuthenticated, location.pathname]);
+
+  const goTo = (path) => {
+    sound.playClick();
+    setMobileMenuOpen(false);
+    attemptLeaveMatch(() => navigate(path));
+  };
+
+  const handleLogout = () => {
+    attemptLeaveMatch(() => {
+      logout();
+      navigate('/');
+    });
+  };
 
   const handleToggleSound = () => {
     const isNowMuted = sound.toggleMute();
@@ -18,151 +46,132 @@ export default function Navbar() {
   };
 
   const isActive = (path) => location.pathname === path;
+  const isLiveMatch = location.pathname.startsWith('/match/') && !location.pathname.endsWith('/result');
+
+  const navItems = isAuthenticated
+    ? [
+        { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, color: 'text-[#00CFEA]' },
+        { path: '/ai-arena', label: 'AI Arena', icon: Bot, color: 'text-[#FF7A1A]' },
+        { path: '/friends', label: 'Friends', icon: Users, color: 'text-[#00CFEA]' },
+        { path: '/ai-insights', label: 'AI Lab', icon: BrainCircuit, color: 'text-[#FF9D42]' },
+        { path: '/leaderboard', label: 'Ranks', icon: Trophy, color: 'text-[#FF7A1A]' },
+        { path: '/history', label: 'History', icon: History, color: 'text-[#00CFEA]' },
+      ]
+    : [
+        { path: '/leaderboard', label: 'Leaderboard', icon: Trophy, color: 'text-[#FF7A1A]' },
+        { path: '/rules', label: 'How to Play', icon: BookOpen, color: 'text-[#00CFEA]' },
+      ];
 
   return (
-    <nav className="glass-panel sticky top-0 z-50 border-b border-blue-900/40 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Brand Logo */}
-          <Link to="/" className="flex items-center space-x-3 group" onClick={() => sound.playClick()}>
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-orange-500 flex items-center justify-center shadow-lg shadow-blue-900/50 group-hover:scale-105 group-hover:shadow-orange-500/30 transition-all duration-300">
-              <span className="text-xl select-none">🏏</span>
+    <nav className="glass-panel sticky top-0 z-50 border-b border-[#00CFEA]/20">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className={`flex items-center justify-between gap-2 ${isLiveMatch ? 'h-12' : 'h-16'}`}>
+          {/* Logo */}
+          <button
+            type="button"
+            onClick={() => goTo(isAuthenticated ? '/dashboard' : '/')}
+            className="flex items-center gap-2.5 group cursor-pointer shrink-0"
+          >
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl gradient-orange-cyan flex items-center justify-center shadow-lg group-hover:scale-105 transition keep-white">
+              <span className="text-lg sm:text-xl select-none">🏏</span>
             </div>
-            <div>
-              <div className="font-display text-2xl tracking-wide uppercase font-bold bg-gradient-to-r from-sky-400 via-blue-200 to-orange-400 bg-clip-text text-transparent">
+            <div className="text-left">
+              <div className="font-display text-lg sm:text-xl font-extrabold leading-none gradient-text-arena">
                 HandCricket Arena
               </div>
-              <div className="text-[10px] tracking-widest uppercase text-orange-400 font-semibold -mt-1 flex items-center space-x-1">
-                <span>Multiplayer Esports</span>
-                <span className="w-1 h-1 rounded-full bg-cyan-400"></span>
+              <div className="text-[9px] tracking-widest uppercase text-[#00CFEA] font-bold hidden sm:block">
+                Every Number Has a Story
               </div>
             </div>
-          </Link>
+          </button>
 
-          {/* Desktop Nav Links */}
-          <div className="hidden md:flex items-center space-x-1 lg:space-x-2">
-            <Link
-              to="/modes"
-              onClick={() => sound.playClick()}
-              className={`px-3 py-2 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5 ${
-                isActive('/modes')
-                  ? 'bg-blue-600/30 text-sky-300 border border-blue-500/40'
-                  : 'text-slate-300 hover:text-white hover:bg-blue-950/40'
-              }`}
-            >
-              <Swords className="w-4 h-4 text-sky-400" />
-              <span>Play Match</span>
-            </Link>
-
-            <Link
-              to="/leaderboard"
-              onClick={() => sound.playClick()}
-              className={`px-3 py-2 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5 ${
-                isActive('/leaderboard')
-                  ? 'bg-blue-600/30 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-300 hover:text-white hover:bg-blue-950/40'
-              }`}
-            >
-              <Trophy className="w-4 h-4 text-amber-400" />
-              <span>Leaderboard</span>
-            </Link>
-
-            {(isAuthenticated || isGuest) && (
-              <Link
-                to="/history"
-                onClick={() => sound.playClick()}
-                className={`px-3 py-2 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5 ${
-                  isActive('/history')
-                    ? 'bg-blue-600/30 text-sky-300 border border-blue-500/40'
-                    : 'text-slate-300 hover:text-white hover:bg-blue-950/40'
+          {/* Desktop Navigation */}
+          <div className="hidden lg:flex items-center gap-1">
+            {navItems.map(({ path, label, icon: Icon, color }) => (
+              <button
+                key={path}
+                type="button"
+                onClick={() => goTo(path)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  isActive(path)
+                    ? 'bg-[#FF7A1A]/18 text-[#FF7A1A] border border-[#FF7A1A]/45'
+                    : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
                 }`}
               >
-                <History className="w-4 h-4 text-sky-400" />
-                <span>History</span>
-              </Link>
-            )}
-
-            <Link
-              to="/rules"
-              onClick={() => sound.playClick()}
-              className={`px-3 py-2 rounded-xl text-sm font-semibold transition flex items-center space-x-1.5 ${
-                isActive('/rules')
-                  ? 'bg-blue-600/30 text-orange-300 border border-orange-500/40'
-                  : 'text-slate-300 hover:text-white hover:bg-blue-950/40'
-              }`}
-            >
-              <BookOpen className="w-4 h-4 text-orange-400" />
-              <span>Rules</span>
-            </Link>
+                <Icon className={`w-3.5 h-3.5 ${color}`} />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Right Action Buttons */}
-          <div className="hidden md:flex items-center space-x-3">
-            {/* Audio Toggle */}
+          {/* Right Controls — strictly auth-state aware (NEVER flashes Login/Sign Up while loading) */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
-              onClick={handleToggleSound}
-              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-blue-900/30 border border-transparent hover:border-blue-800/40 transition"
-              title={muted ? 'Unmute Game Audio' : 'Mute Game Audio'}
+              type="button"
+              onClick={toggleTheme}
+              className="neu-btn p-2 rounded-xl text-[#FF7A1A] cursor-pointer"
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+              aria-label="Toggle theme"
             >
-              {muted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-sky-400" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-[#00AFC8]" />}
             </button>
 
-            {/* Profile or Login */}
-            {isAuthenticated ? (
-              <div className="flex items-center space-x-2">
-                <Link
-                  to="/profile"
-                  onClick={() => sound.playClick()}
-                  className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-blue-950/60 border border-blue-700/50 hover:border-orange-500/50 transition group"
-                >
-                  <User className="w-4 h-4 text-sky-400 group-hover:text-orange-400 transition" />
-                  <span className="text-sm font-semibold text-slate-200">{user?.username}</span>
-                </Link>
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className="neu-btn p-2 rounded-xl cursor-pointer hidden sm:inline-flex"
+              title={muted ? 'Unmute Sound' : 'Mute Sound'}
+              aria-label="Toggle sound"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-[#00CFEA]" />}
+            </button>
+
+            {loading ? (
+              <div className="w-24 h-9 rounded-2xl bg-white/10 animate-pulse" aria-label="Loading account" />
+            ) : isAuthenticated ? (
+              <>
                 <button
-                  onClick={() => {
-                    sound.playClick();
-                    logout();
-                    navigate('/');
-                  }}
-                  className="p-2 rounded-xl text-slate-400 hover:text-red-400 hover:bg-red-950/30 transition"
-                  title="Logout"
+                  type="button"
+                  onClick={() => goTo('/friends')}
+                  className="neu-btn relative p-2 rounded-xl text-[#00CFEA] cursor-pointer hidden sm:inline-flex"
+                  title="Notifications & Invites"
+                  aria-label="Notifications"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#FF7A1A] text-white text-[9px] font-bold flex items-center justify-center keep-white">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </button>
-              </div>
+                <UserMenu user={user} onNavigate={goTo} onLogout={handleLogout} />
+              </>
             ) : (
-              <div className="flex items-center space-x-2.5">
-                <Link
-                  to="/login"
-                  onClick={() => sound.playClick()}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-sky-200 hover:text-white hover:bg-blue-900/40 transition border border-blue-800/40"
+              <div className="hidden md:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goTo('/login')}
+                  className="px-4 py-1.5 rounded-xl text-xs font-bold text-white neu-btn cursor-pointer"
                 >
                   Log In
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => sound.playClick()}
-                  className="px-5 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-400 hover:to-amber-400 text-slate-950 shadow-lg shadow-orange-950/70 transition-all hover:scale-105 active:scale-95"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goTo('/register')}
+                  className="btn-primary-orange px-4 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer"
                 >
                   Sign Up
-                </Link>
+                </button>
               </div>
             )}
-          </div>
 
-          {/* Mobile Menu Button */}
-          <div className="flex md:hidden items-center space-x-2">
             <button
-              onClick={handleToggleSound}
-              className="p-2 rounded-lg text-slate-300 hover:bg-blue-900/40"
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="lg:hidden neu-btn p-2 rounded-xl text-white cursor-pointer"
+              aria-label="Toggle menu"
             >
-              {muted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-sky-400" />}
-            </button>
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-200 hover:bg-blue-900/40"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
@@ -170,76 +179,38 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden glass-panel border-t border-blue-900/60 px-4 pt-3 pb-5 space-y-2">
-          <Link
-            to="/modes"
-            onClick={() => { setMobileMenuOpen(false); sound.playClick(); }}
-            className="block px-3 py-2.5 rounded-xl text-base font-semibold text-slate-200 hover:bg-blue-900/40"
-          >
-            Play Match
-          </Link>
-          <Link
-            to="/leaderboard"
-            onClick={() => { setMobileMenuOpen(false); sound.playClick(); }}
-            className="block px-3 py-2.5 rounded-xl text-base font-semibold text-slate-200 hover:bg-blue-900/40"
-          >
-            Leaderboard
-          </Link>
-          {isAuthenticated && (
-            <Link
-              to="/history"
-              onClick={() => { setMobileMenuOpen(false); sound.playClick(); }}
-              className="block px-3 py-2.5 rounded-xl text-base font-semibold text-slate-200 hover:bg-blue-900/40"
+        <div className="lg:hidden glass-panel-glow border-t border-[#00CFEA]/20 px-4 py-3 space-y-1.5">
+          {navItems.map(({ path, label, icon: Icon, color }) => (
+            <button
+              key={path}
+              type="button"
+              onClick={() => goTo(path)}
+              className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2.5 cursor-pointer ${
+                isActive(path) ? 'bg-[#FF7A1A]/18 text-[#FF7A1A]' : 'text-slate-200 hover:bg-white/5'
+              }`}
             >
-              Match History
-            </Link>
+              <Icon className={`w-4 h-4 ${color}`} />
+              <span>{label}</span>
+            </button>
+          ))}
+          {!loading && isAuthenticated && (
+            <>
+              <button type="button" onClick={() => goTo('/settings')} className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2.5 text-slate-200 hover:bg-white/5 cursor-pointer">
+                <Settings className="w-4 h-4 text-[#00CFEA]" />
+                <span>Settings</span>
+              </button>
+              <button type="button" onClick={handleLogout} className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2.5 text-red-400 hover:bg-red-500/15 cursor-pointer">
+                <LogOut className="w-4 h-4" />
+                <span>Logout</span>
+              </button>
+            </>
           )}
-          <Link
-            to="/rules"
-            onClick={() => { setMobileMenuOpen(false); sound.playClick(); }}
-            className="block px-3 py-2.5 rounded-xl text-base font-semibold text-slate-200 hover:bg-blue-900/40"
-          >
-            Rules & How to Play
-          </Link>
-          <div className="pt-3 border-t border-blue-900/60">
-            {isAuthenticated ? (
-              <div className="flex items-center justify-between">
-                <Link
-                  to="/profile"
-                  onClick={() => { setMobileMenuOpen(false); sound.playClick(); }}
-                  className="text-sky-300 font-semibold"
-                >
-                  Profile ({user?.username})
-                </Link>
-                <button
-                  onClick={() => {
-                    logout();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-red-400 text-sm font-semibold"
-                >
-                  Log Out
-                </button>
-              </div>
-            ) : (
-              <div className="flex space-x-2 pt-1">
-                <Link
-                  to="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center py-2.5 rounded-xl bg-blue-950/80 border border-blue-800 text-sky-200 font-semibold text-sm"
-                >
-                  Log In
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-bold text-sm shadow-md"
-                >
-                  Sign Up
-                </Link>
-              </div>
-            )}
-          </div>
+          {!loading && !isAuthenticated && (
+            <div className="pt-2 border-t border-white/10 flex gap-2">
+              <button type="button" onClick={() => goTo('/login')} className="flex-1 py-2.5 rounded-xl neu-btn text-xs font-bold text-white cursor-pointer">Log In</button>
+              <button type="button" onClick={() => goTo('/register')} className="flex-1 py-2.5 rounded-xl btn-primary-orange text-xs font-extrabold cursor-pointer">Sign Up</button>
+            </div>
+          )}
         </div>
       )}
     </nav>

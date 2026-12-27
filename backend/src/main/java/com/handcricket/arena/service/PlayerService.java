@@ -6,6 +6,9 @@ import com.handcricket.arena.dto.UserProfileDto;
 import com.handcricket.arena.entity.*;
 import com.handcricket.arena.exception.ResourceNotFoundException;
 import com.handcricket.arena.game.CricketNotationHelper;
+import com.handcricket.arena.game.FormatType;
+import com.handcricket.arena.game.MatchMode;
+import com.handcricket.arena.game.MatchResultType;
 import com.handcricket.arena.repository.MatchRepository;
 import com.handcricket.arena.repository.PlayerStatisticsRepository;
 import com.handcricket.arena.repository.UserRepository;
@@ -16,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,14 +67,34 @@ public class PlayerService {
                 stats.getDaddyHundreds(),
                 stats.getDoubleCenturies(),
                 stats.getDucks(),
-                true // Multi-device synced for registered users
+                true
         );
     }
 
     @Transactional(readOnly = true)
     public List<LeaderboardDto> getLeaderboard(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "matchesWon", "totalRuns"));
-        Page<PlayerStatistics> statsPage = playerStatisticsRepository.findLeaderboardPage(pageable);
+        return getLeaderboard(page, size, "WINS");
+    }
+
+    @Transactional(readOnly = true)
+    public List<LeaderboardDto> getLeaderboard(int page, int size, String category) {
+        String cat = category == null ? "WINS" : category.trim().toUpperCase();
+        Page<PlayerStatistics> statsPage;
+
+        if ("WIN_RATE".equals(cat)) {
+            Pageable pageable = PageRequest.of(page, size);
+            statsPage = playerStatisticsRepository.findLeaderboardByWinRate(3, pageable);
+        } else {
+            Sort sort = switch (cat) {
+                case "RUNS" -> Sort.by(Sort.Direction.DESC, "totalRuns", "matchesWon");
+                case "WICKETS" -> Sort.by(Sort.Direction.DESC, "totalWickets", "matchesWon");
+                case "STREAK" -> Sort.by(Sort.Direction.DESC, "longestWinStreak", "matchesWon");
+                case "MATCHES" -> Sort.by(Sort.Direction.DESC, "matchesPlayed", "matchesWon");
+                default -> Sort.by(Sort.Direction.DESC, "matchesWon", "totalRuns");
+            };
+            Pageable pageable = PageRequest.of(page, size, sort);
+            statsPage = playerStatisticsRepository.findAll(pageable);
+        }
 
         List<LeaderboardDto> dtos = new ArrayList<>();
         int rank = page * size + 1;
@@ -78,7 +102,7 @@ public class PlayerService {
             dtos.add(new LeaderboardDto(
                     rank++,
                     stat.getUser().getId(),
-                    stat.getUser().getUsername(),
+                    stat.getUser().getDisplayName(),
                     stat.getMatchesPlayed(),
                     stat.getMatchesWon(),
                     stat.getMatchesLost(),
@@ -93,13 +117,32 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public List<MatchSummaryDto> getUserMatches(Long userId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return getUserMatchesFiltered(userId, page, size, null, null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MatchSummaryDto> getUserMatchesFiltered(
+            Long userId, int page, int size,
+            String mode, String result, String format, Instant from, Instant to
+    ) {
+        Pageable pageable = PageRequest.of(0, 200, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<Match> matches = matchRepository.findByUserId(userId, pageable);
 
-        return matches.getContent().stream().map(m -> {
+        MatchMode modeFilter = parseEnum(MatchMode.class, mode);
+        FormatType formatFilter = parseEnum(FormatType.class, format);
+        MatchResultType resultFilter = parseEnum(MatchResultType.class, result);
+
+        List<MatchSummaryDto> filtered = new ArrayList<>();
+        for (Match m : matches.getContent()) {
+            if (modeFilter != null && m.getMatchMode() != modeFilter) continue;
+            if (formatFilter != null && m.getFormatType() != formatFilter) continue;
+            if (from != null && m.getCreatedAt().isBefore(from)) continue;
+            if (to != null && m.getCreatedAt().isAfter(to)) continue;
+
             MatchPlayer userPlayer = m.getPlayers().stream()
                     .filter(p -> p.getUser() != null && userId.equals(p.getUser().getId()))
                     .findFirst().orElse(null);
+            if (resultFilter != null && (userPlayer == null || userPlayer.getResult() != resultFilter)) continue;
 
             MatchPlayer opponentPlayer = m.getPlayers().stream()
                     .filter(p -> p.getUser() == null || !userId.equals(p.getUser().getId()))
@@ -114,7 +157,7 @@ public class PlayerService {
             int oppWickets = opponentPlayer != null ? opponentPlayer.getWicketsLost() : 0;
             String oppOvers = opponentPlayer != null ? CricketNotationHelper.toOversNotation(opponentPlayer.getBallsFaced()) : "0.0";
 
-            return new MatchSummaryDto(
+            filtered.add(new MatchSummaryDto(
                     m.getId(),
                     m.getRoomCode(),
                     m.getMatchMode(),
@@ -132,8 +175,22 @@ public class PlayerService {
                     userPlayer != null ? userPlayer.getResult() : null,
                     m.getResultSummary(),
                     m.getCreatedAt()
-            );
-        }).toList();
+            ));
+        }
+
+        int start = Math.max(0, page * size);
+        if (start >= filtered.size()) return List.of();
+        int end = Math.min(filtered.size(), start + size);
+        return filtered.subList(start, end);
+    }
+
+    private <E extends Enum<E>> E parseEnum(Class<E> cls, String raw) {
+        if (raw == null || raw.isBlank() || "ALL".equalsIgnoreCase(raw)) return null;
+        try {
+            return Enum.valueOf(cls, raw.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     @Transactional
@@ -154,6 +211,7 @@ public class PlayerService {
         }
 
         user.setUsername(cleanName);
+        user.setDisplayName(cleanName);
         userRepository.save(user);
 
         return getUserProfile(userId);

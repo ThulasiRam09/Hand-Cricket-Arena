@@ -2,93 +2,277 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── HandCricket Arena: Vibrant Orange (#FF7A1A), Clean White (#FFFFFF), Electric Cyan (#00CFEA) ── */
+:root {
+  --bg-base: #101820;
+  --bg-grad-1: rgba(255, 122, 26, 0.22);
+  --bg-grad-2: rgba(0, 207, 234, 0.18);
+  --bg-grad-3: rgba(240, 90, 0, 0.14);
+  --bg-grad-4: rgba(0, 175, 200, 0.12);
+  --text-primary: #FFFFFF;
+  --text-secondary: #9BB0C1;
+  --glass-bg: rgba(23, 33, 43, 0.72);
+  --glass-bg-strong: rgba(23, 33, 43, 0.86);
+  --glass-border: rgba(0, 207, 234, 0.28);
+  --glass-border-orange: rgba(255, 122, 26, 0.35);
+  --glass-border-subtle: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+  --neu-bg: linear-gradient(145deg, #1E2B38, #121B24);
+  --neu-shadow-out: 5px 5px 12px rgba(7, 11, 16, 0.72), -4px -4px 10px rgba(48, 68, 86, 0.28);
+  --neu-shadow-in: inset 4px 4px 9px rgba(7, 11, 16, 0.82), inset -3px -3px 8px rgba(48, 68, 86, 0.24);
+  --input-bg: rgba(16, 24, 32, 0.82);
+}
+
+html.light {
+  --bg-base: #F6F8FA;
+  --bg-grad-1: rgba(255, 122, 26, 0.16);
+  --bg-grad-2: rgba(0, 207, 234, 0.18);
+  --bg-grad-3: rgba(255, 157, 66, 0.12);
+  --bg-grad-4: rgba(0, 175, 200, 0.12);
+  --text-primary: #17212B;
+  --text-secondary: #697586;
+  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-bg-strong: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(0, 175, 200, 0.32);
+  --glass-border-orange: rgba(255, 122, 26, 0.38);
+  --glass-border-subtle: rgba(23, 33, 43, 0.10);
+  --glass-shadow: 0 10px 30px rgba(23, 33, 43, 0.08);
+  --neu-bg: linear-gradient(145deg, #FFFFFF, #EAEFF4);
+  --neu-shadow-out: 5px 5px 12px rgba(23, 33, 43, 0.10), -4px -4px 10px rgba(255, 255, 255, 0.96);
+  --neu-shadow-in: inset 3px 3px 8px rgba(23, 33, 43, 0.12), inset -3px -3px 8px rgba(255, 255, 255, 0.92);
+  --input-bg: rgba(255, 255, 255, 0.95);
+}
+
 @layer base {
   body {
-    background-color: #060B18;
-    background-image: 
-      radial-gradient(ellipse 80% 50% at 20% -10%, rgba(37, 99, 235, 0.28) 0%, transparent 60%),
-      radial-gradient(ellipse 70% 45% at 85% 15%, rgba(249, 115, 22, 0.22) 0%, transparent 55%),
-      radial-gradient(ellipse 60% 50% at 50% 100%, rgba(6, 182, 212, 0.15) 0%, transparent 60%);
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    background-image:
+      radial-gradient(ellipse 70% 45% at 10% -5%, var(--bg-grad-1) 0%, transparent 58%),
+      radial-gradient(ellipse 65% 42% at 92% 10%, var(--bg-grad-2) 0%, transparent 56%),
+      radial-gradient(ellipse 55% 40% at 50% 100%, var(--bg-grad-3) 0%, transparent 60%),
+      radial-gradient(ellipse 45% 38% at 78% 70%, var(--bg-grad-4) 0%, transparent 58%);
     background-attachment: fixed;
     min-height: 100vh;
+    transition: background-color 0.3s ease, color 0.3s ease;
   }
 }
 
 .font-scoreboard {
-  font-family: 'Rajdhani', sans-serif;
-  letter-spacing: 0.05em;
+  font-family: 'Rajdhani', 'Space Grotesk', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
 }
 
 .font-display {
-  font-family: 'Teko', sans-serif;
-  letter-spacing: 0.02em;
+  font-family: 'Outfit', 'Space Grotesk', sans-serif;
+  letter-spacing: -0.015em;
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
-  background: #060B18;
-}
-::-webkit-scrollbar-thumb {
-  background: #1e3a8a;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #F97316;
-}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(0, 207, 234, 0.45); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #FF7A1A; }
 
-/* Luxury Glass panel effects */
+/* ── Glassmorphism ── */
 .glass-panel {
-  background: rgba(11, 19, 43, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(59, 130, 246, 0.2);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--glass-border-subtle);
+  box-shadow: var(--glass-shadow);
 }
 
 .glass-panel-glow {
-  background: rgba(15, 28, 63, 0.85);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 0 30px -5px rgba(37, 99, 235, 0.3), 0 0 15px -3px rgba(249, 115, 22, 0.2);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    0 0 36px -10px rgba(0, 207, 234, 0.28),
+    0 0 22px -8px rgba(255, 122, 26, 0.22);
 }
 
-.glass-panel-orange {
-  background: rgba(30, 20, 40, 0.85);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(249, 115, 22, 0.4);
-  box-shadow: 0 0 30px -5px rgba(249, 115, 22, 0.3);
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border-subtle);
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-/* Gradient text utilities */
-.gradient-text-blue-orange {
-  background: linear-gradient(135deg, #38BDF8 0%, #60A5FA 40%, #FB923C 75%, #F97316 100%);
+.glass-card:hover {
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 0 24px -8px rgba(0, 207, 234, 0.30);
+}
+
+.arena-input {
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border-subtle);
+  color: var(--text-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.arena-input:focus {
+  outline: none;
+  border-color: #00CFEA;
+  box-shadow: 0 0 0 3px rgba(0, 207, 234, 0.22);
+}
+
+/* ── Neumorphism / Soft UI ── */
+.neu-btn {
+  background: var(--neu-bg);
+  box-shadow: var(--neu-shadow-out);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+html.light .neu-btn {
+  border: 1px solid rgba(23, 33, 43, 0.06);
+}
+
+.neu-btn:hover:not(:disabled) {
+  border-color: rgba(0, 207, 234, 0.65);
+  transform: translateY(-2px);
+}
+
+.neu-btn:active:not(:disabled),
+.neu-btn-pressed {
+  box-shadow: var(--neu-shadow-in);
+  transform: translateY(1px) scale(0.97);
+}
+
+.neu-inset {
+  background: var(--input-bg);
+  box-shadow: var(--neu-shadow-in);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+html.light .neu-inset {
+  border: 1px solid rgba(23, 33, 43, 0.06);
+}
+
+/* ── Liquid / Blob Morphism ── */
+.liquid-blob {
+  position: absolute;
+  filter: blur(60px);
+  border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
+  animation: blobMorph 14s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ── Strategic Brand Gradients ── */
+.gradient-orange-cyan {
+  background: linear-gradient(135deg, #FF7A1A 0%, #00CFEA 100%);
+}
+
+.gradient-orange {
+  background: linear-gradient(135deg, #FF9D42 0%, #FF7A1A 50%, #F05A00 100%);
+}
+
+.gradient-cyan {
+  background: linear-gradient(135deg, #00CFEA 0%, #00AFC8 100%);
+}
+
+.gradient-text-arena {
+  background: linear-gradient(135deg, #FF7A1A 0%, #FF9D42 35%, #00CFEA 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .gradient-text-orange {
-  background: linear-gradient(135deg, #FDBA74 0%, #FB923C 50%, #EA580C 100%);
+  background: linear-gradient(135deg, #FF9D42 0%, #FF7A1A 60%, #F05A00 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .gradient-text-cyan {
-  background: linear-gradient(135deg, #67E8F9 0%, #38BDF8 50%, #2563EB 100%);
+  background: linear-gradient(135deg, #5CE8FA 0%, #00CFEA 55%, #00AFC8 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-/* Flicker-free glow text for big score numerals */
-.text-shadow-premium {
-  text-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+/* ── Light-theme text contrast overrides ── */
+html.light .text-white { color: #17212B; }
+html.light .text-slate-100,
+html.light .text-slate-200 { color: #17212B; }
+html.light .text-slate-300 { color: #3E4C59; }
+html.light .text-slate-400 { color: #697586; }
+html.light .border-white\/10 { border-color: rgba(23, 33, 43, 0.10); }
+html.light .border-white\/5 { border-color: rgba(23, 33, 43, 0.06); }
+html.light .bg-white\/5 { background-color: rgba(23, 33, 43, 0.04); }
+html.light .bg-white\/10 { background-color: rgba(23, 33, 43, 0.08); }
+html.light .btn-primary-orange,
+html.light .btn-primary-orange *,
+html.light .keep-white,
+html.light .keep-white * {
+  color: #FFFFFF !important;
 }
 
-/* Selection color */
+.btn-primary-orange {
+  background: linear-gradient(135deg, #FF7A1A 0%, #F05A00 100%);
+  color: #FFFFFF;
+  box-shadow: 0 10px 26px -6px rgba(240, 90, 0, 0.55);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-primary-orange:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px -6px rgba(255, 122, 26, 0.65);
+}
+
+.btn-secondary-cyan {
+  background: linear-gradient(135deg, #00CFEA 0%, #00AFC8 100%);
+  color: #101820;
+  box-shadow: 0 10px 24px -6px rgba(0, 175, 200, 0.45);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-secondary-cyan:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -6px rgba(0, 207, 234, 0.58);
+}
+
+/* ── Reduced motion accessibility ── */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-blob,
+  .animate-floatY,
+  .animate-blob-morph,
+  .animate-pulse-slow,
+  .animate-spin-slow,
+  .animate-bounce-short,
+  .animate-pulseRing,
+  .animate-screenShake {
+    animation: none !important;
+  }
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 ::selection {
-  background: rgba(249, 115, 22, 0.85);
-  color: #0B132B;
+  background: rgba(255, 122, 26, 0.85);
+  color: #FFFFFF;
+}
+
+
+/* ── Live Match Single-Screen Broadcast Layout Utilities ── */
+.live-match-shell {
+  min-height: calc(100dvh - 3rem);
+  overflow-x: clip;
+}
+
+@media (max-width: 1023px) {
+  .live-match-sticky-pad {
+    position: sticky;
+    bottom: 0.5rem;
+    z-index: 25;
+  }
 }

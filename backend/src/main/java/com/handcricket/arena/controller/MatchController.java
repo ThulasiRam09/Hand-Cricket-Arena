@@ -195,6 +195,30 @@ public class MatchController {
         return ResponseEntity.ok(completed);
     }
 
+    @PostMapping("/{id}/rematch/request")
+    public ResponseEntity<Map<String, Object>> requestRematch(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Long userId = (principal != null) ? principal.getId() : null;
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        return ResponseEntity.ok(multiplayerGameManager.requestRematch(id, userId, guestToken));
+    }
+
+    @PostMapping("/{id}/rematch/respond")
+    public ResponseEntity<Map<String, Object>> respondRematch(
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body,
+            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Long userId = (principal != null) ? principal.getId() : null;
+        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        boolean accept = body != null && Boolean.TRUE.equals(body.get("accept"));
+        return ResponseEntity.ok(multiplayerGameManager.respondRematch(id, userId, guestToken, accept));
+    }
+
     @GetMapping("/{id}/scorecard")
     public ResponseEntity<ScorecardResponse> getScorecard(@PathVariable Long id) {
         ScorecardResponse response = matchService.getScorecard(id);
@@ -205,13 +229,32 @@ public class MatchController {
     public ResponseEntity<List<MatchSummaryDto>> getMatchHistory(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String mode,
+            @RequestParam(required = false) String result,
+            @RequestParam(required = false) String format,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to
     ) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        List<MatchSummaryDto> history = playerService.getUserMatches(principal.getId(), page, size);
+        java.time.Instant fromInst = parseInstant(from);
+        java.time.Instant toInst = parseInstant(to);
+        List<MatchSummaryDto> history = playerService.getUserMatchesFiltered(principal.getId(), page, size, mode, result, format, fromInst, toInst);
         return ResponseEntity.ok(history);
+    }
+
+    private java.time.Instant parseInstant(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            if (raw.length() == 10) {
+                return java.time.LocalDate.parse(raw).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+            }
+            return java.time.Instant.parse(raw);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private String resolveGuestToken(UserPrincipal principal, String bodyGuestToken, String headerGuestToken) {

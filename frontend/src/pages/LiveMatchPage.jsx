@@ -1,23 +1,33 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useMatchGuard } from '../context/MatchGuardContext';
 import { api, getSavedMatchPlayerId } from '../services/api';
 import { gameSocket } from '../services/websocket';
+import { useVoiceChat } from '../hooks/useVoiceChat';
 import { sound } from '../utils/sound';
 import { guestStorage } from '../services/guestStorage';
 import Scoreboard from '../components/Scoreboard';
+import DeliveryReveal from '../components/DeliveryReveal';
 import Keypad from '../components/Keypad';
-import BallTimeline from '../components/BallTimeline';
 import CommentaryFeed from '../components/CommentaryFeed';
-import CelebrationOverlay from '../components/CelebrationOverlay';
+import LastBallBanner from '../components/LastBallBanner';
+import MilestoneCelebration from '../components/MilestoneCelebration';
+import OverCompletionAnimation from '../components/OverCompletionAnimation';
 import EmojiBar from '../components/EmojiBar';
 import FloatingEmojiOverlay from '../components/FloatingEmojiOverlay';
 import ExitMatchModal from '../components/ExitMatchModal';
-import { AlertCircle, Wifi, WifiOff, RefreshCw, Zap, ShieldAlert, Sparkles, AlertTriangle } from 'lucide-react';
+import LiveChatPanel from '../components/LiveChatPanel';
+import VoiceChatPanel from '../components/VoiceChatPanel';
+import CricketLoader from '../components/CricketLoader';
+import {
+  AlertCircle, Wifi, WifiOff, RefreshCw, AlertTriangle, MessageSquare, Radio, UserX
+} from 'lucide-react';
 
 export default function LiveMatchPage() {
   const { matchId } = useParams();
   const { user, isGuest } = useAuth();
+  const { registerActiveMatch, clearActiveMatch } = useMatchGuard();
   const navigate = useNavigate();
 
   const [match, setMatch] = useState(null);
@@ -25,44 +35,86 @@ export default function LiveMatchPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [moveLocked, setMoveLocked] = useState(false);
+  const [myLockedNumber, setMyLockedNumber] = useState(null);
   const [opponentLocked, setOpponentLocked] = useState(false);
   const [connected, setConnected] = useState(false);
   const [latestDelivery, setLatestDelivery] = useState(null);
-  const [inningsRunsBefore, setInningsRunsBefore] = useState(0);
-  const [currentInningsTotal, setCurrentInningsTotal] = useState(0);
+  const [deliveryKey, setDeliveryKey] = useState(0);
+  const [latestMilestone, setLatestMilestone] = useState(null);
+  const [completedOver, setCompletedOver] = useState(null);
   const [latestAlertMessage, setLatestAlertMessage] = useState('');
   const [screenShake, setScreenShake] = useState(false);
-
-  // Ongoing Match Exit Warning Modal State
-  const [showExitModal, setShowExitModal] = useState(false);
-
-  // Online Emoji Chat Reactions
   const [activeReactions, setActiveReactions] = useState([]);
+  const [disconnectedMap, setDisconnectedMap] = useState({});
 
-  const prevInningsTotalRef = useRef(0);
+  // Exit Warning Modal + Pending Navigation callback from Navbar
+  const [showExitModal, setShowExitModal] = useState(false);
+  const pendingNavRef = useRef(null);
+
+  // Social Drawer (Chat / Voice — Commentary stays ALWAYS visible above!)
+  const [socialTab, setSocialTab] = useState('NONE'); // NONE | CHAT | VOICE
+  const [chatMessages, setChatMessages] = useState([]);
+  const [unreadChat, setUnreadChat] = useState(0);
+  const [chatError, setChatError] = useState('');
+
   const matchRef = useRef(null);
   const myPlayerIdRef = useRef(null);
+  const lastEventSeqRef = useRef(0);
+  const seenOversRef = useRef(new Set());
 
   useEffect(() => {
     matchRef.current = match;
     if (match) {
       const savedId = getSavedMatchPlayerId(match.id);
-      const matched = (savedId && match.players?.find(p => p.id === savedId))
-        || (user?.id && match.players?.find(p => p.userId === user.id))
-        || (match.matchMode === 'COMPUTER' && match.players?.find(p => !p.isComputer))
+      const matched = (savedId && match.players?.find((p) => p.id === savedId))
+        || (user?.id && match.players?.find((p) => p.userId === user.id))
+        || (match.matchMode === 'COMPUTER' && match.players?.find((p) => !p.isComputer))
         || null;
       myPlayerIdRef.current = matched?.id ?? savedId ?? null;
     }
   }, [match, user?.id]);
 
+  const myDisplayName = user?.displayName || user?.username || 'Player';
+  const voice = useVoiceChat(
+    match?.matchMode === 'MULTIPLAYER' ? match?.roomCode : null,
+    myPlayerIdRef.current,
+    myDisplayName,
+    match?.matchMode === 'MULTIPLAYER' && match?.voiceChatEnabled !== false
+  );
+
+  // Register active match with global MatchGuard so Navbar links open ExitMatchModal
+  useEffect(() => {
+    if (match?.status === 'IN_PROGRESS') {
+      registerActiveMatch({
+        inProgress: true,
+        matchId: match.id,
+        onRequestExit: (afterConfirm) => {
+          pendingNavRef.current = afterConfirm;
+          setShowExitModal(true);
+        },
+      });
+    } else {
+      clearActiveMatch();
+    }
+    return () => clearActiveMatch();
+  }, [match?.status, match?.id, registerActiveMatch, clearActiveMatch]);
+
+  const showOverOnce = useCallback((overSummary, inningsNum) => {
+    if (!overSummary?.overNumber) return;
+    const key = `${matchId}-${inningsNum}-${overSummary.overNumber}`;
+    if (seenOversRef.current.has(key)) return;
+    seenOversRef.current.add(key);
+    setCompletedOver(overSummary);
+  }, [matchId]);
+
   const saveGuestMatchIfFinished = useCallback((finishedMatch) => {
-    if (isGuest && finishedMatch && finishedMatch.status === 'COMPLETED') {
+    if (isGuest && finishedMatch?.status === 'COMPLETED') {
       const myId = myPlayerIdRef.current || getSavedMatchPlayerId(finishedMatch.id);
-      const userPlayer = (myId && finishedMatch.players?.find(p => p.id === myId)) || finishedMatch.players?.[0];
-      const oppPlayer = finishedMatch.players?.find(p => p.id !== userPlayer?.id) || finishedMatch.players?.[1];
+      const userPlayer = (myId && finishedMatch.players?.find((p) => p.id === myId)) || finishedMatch.players?.[0];
+      const oppPlayer = finishedMatch.players?.find((p) => p.id !== userPlayer?.id) || finishedMatch.players?.[1];
       guestStorage.recordMatch({
         matchId: finishedMatch.id,
-        opponentName: oppPlayer?.playerName || 'Computer AI',
+        opponentName: oppPlayer?.playerName || 'Arena AI',
         userScore: userPlayer?.finalScore || 0,
         userWickets: userPlayer?.wicketsLost || 0,
         userBallsFaced: userPlayer?.ballsFaced || 0,
@@ -72,22 +124,22 @@ export default function LiveMatchPage() {
         resultSummary: finishedMatch.resultSummary,
         formatType: finishedMatch.formatType,
         oversLimit: finishedMatch.oversLimit,
-        wicketsLimit: finishedMatch.wicketsLimit
+        wicketsLimit: finishedMatch.wicketsLimit,
       });
     }
   }, [isGuest]);
 
-  // Load match from REST API
   const refreshMatch = useCallback(async () => {
     try {
       const data = await api.getMatch(matchId);
       setMatch(data);
-
-      const currentInn = data.innings?.find(i => i.inningsNumber === data.currentInnings);
-      prevInningsTotalRef.current = currentInn?.totalRuns || 0;
-
-      if (data.status === 'COMPLETED') {
+      const inn = data?.innings?.find((i) => i.inningsNumber === data?.currentInnings);
+      if (inn?.deliveries?.length > 0) {
+        setLatestDelivery(inn.deliveries[inn.deliveries.length - 1]);
+      }
+      if (data?.status === 'COMPLETED') {
         saveGuestMatchIfFinished(data);
+        clearActiveMatch();
         navigate(`/match/${matchId}/result`);
       }
     } catch (err) {
@@ -95,60 +147,57 @@ export default function LiveMatchPage() {
     } finally {
       setLoading(false);
     }
-  }, [matchId, navigate, saveGuestMatchIfFinished]);
+  }, [matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
 
   useEffect(() => {
     refreshMatch();
   }, [refreshMatch]);
 
-  // Intercept Browser Back Button and Window Reload when match is in progress
+  // Browser back button & reload guard
   useEffect(() => {
-    if (!match || match.status !== 'IN_PROGRESS') return;
-
-    // Push dummy history entry so back button can be intercepted
+    if (!match || match.status !== 'IN_PROGRESS') return undefined;
     window.history.pushState(null, '', window.location.href);
-
     const handlePopState = () => {
-      // Re-push state so page doesn't instantly leave
       window.history.pushState(null, '', window.location.href);
+      pendingNavRef.current = null;
       setShowExitModal(true);
     };
-
     const handleBeforeUnload = (e) => {
       e.preventDefault();
       e.returnValue = 'Match is in progress! Exiting will forfeit the game.';
       return e.returnValue;
     };
-
     window.addEventListener('popstate', handlePopState);
     window.addEventListener('beforeunload', handleBeforeUnload);
-
     return () => {
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [match?.status]);
 
-  // Connect WebSocket if multiplayer
+  // Multiplayer WebSocket (gameplay + chat + connection events + sequence ordering)
   useEffect(() => {
-    if (!match?.roomCode || match?.matchMode !== 'MULTIPLAYER') return;
+    if (!match?.roomCode || match?.matchMode !== 'MULTIPLAYER') return undefined;
 
-    const handleDeliveryUpdate = (event) => {
+    api.getRoomChat(match.roomCode).then((msgs) => {
+      if (Array.isArray(msgs)) setChatMessages(msgs);
+    }).catch(() => {});
+
+    const applyResolvedDelivery = (event) => {
       if (event.delivery) {
-        const latestMatch = matchRef.current;
-        const currentInn = latestMatch?.innings?.find(i => i.inningsNumber === latestMatch?.currentInnings);
-        const runsBefore = currentInn?.totalRuns || 0;
-        const runsAfter = runsBefore + (event.delivery.runsScored || 0);
-
-        setInningsRunsBefore(runsBefore);
-        setCurrentInningsTotal(runsAfter);
         setLatestDelivery(event.delivery);
-
+        setDeliveryKey((k) => k + 1);
         if (event.delivery.isWicket) {
+          sound.playWicket();
           setScreenShake(true);
-          setTimeout(() => setScreenShake(false), 600);
+          setTimeout(() => setScreenShake(false), 550);
+        } else if (event.delivery.runsScored >= 4) {
+          sound.playBatHit();
         }
       }
+      if (event.milestone) setLatestMilestone(event.milestone);
+      const innNum = event.matchState?.currentInnings || matchRef.current?.currentInnings || 1;
+      if (event.overSummary) showOverOnce(event.overSummary, innNum);
     };
 
     gameSocket.connect(
@@ -157,205 +206,224 @@ export default function LiveMatchPage() {
         if (event.type === 'ERROR') {
           setError(event.message || 'Move could not be processed.');
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setSubmitting(false);
           return;
         }
+
+        // Monotonic sequence guard against out-of-order gameplay frames
+        if (event.sequenceNumber != null && event.sequenceNumber > 0) {
+          if (event.sequenceNumber < lastEventSeqRef.current) return;
+          lastEventSeqRef.current = event.sequenceNumber;
+        }
+
+        if (event.type === 'PLAYER_CONNECTION') {
+          const isConn = Boolean(event.extra?.connected);
+          setDisconnectedMap((prev) => {
+            const next = { ...prev };
+            if (isConn) delete next[event.actorPlayerId];
+            else next[event.actorPlayerId] = { name: event.sender || 'Opponent', graceSeconds: event.extra?.graceSeconds || 60 };
+            return next;
+          });
+          setLatestAlertMessage(event.message);
+          return;
+        }
+
         if (event.type === 'MOVE_LOCKED') {
-          const myId = myPlayerIdRef.current;
-          if (!event.actorPlayerId || event.actorPlayerId !== myId) {
+          if (!event.actorPlayerId || event.actorPlayerId !== myPlayerIdRef.current) {
             setOpponentLocked(true);
           }
           setLatestAlertMessage(event.message);
         } else if (event.type === 'DELIVERY_RESOLVED') {
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setOpponentLocked(false);
           setSubmitting(false);
           setError('');
-          handleDeliveryUpdate(event);
-          if (event.matchState) {
-            setMatch(event.matchState);
-          }
+          applyResolvedDelivery(event);
+          if (event.matchState) setMatch(event.matchState);
         } else if (event.type === 'INNINGS_TRANSITION') {
           sound.playCheer();
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setOpponentLocked(false);
           setSubmitting(false);
           setError('');
-          handleDeliveryUpdate(event);
+          applyResolvedDelivery(event);
           setLatestAlertMessage(event.message);
-          if (event.matchState) {
-            setMatch(event.matchState);
-          }
+          if (event.matchState) setMatch(event.matchState);
         } else if (event.type === 'MATCH_COMPLETED') {
           sound.playCheer();
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setOpponentLocked(false);
           setSubmitting(false);
-          handleDeliveryUpdate(event);
+          applyResolvedDelivery(event);
           if (event.matchState) {
             setMatch(event.matchState);
             saveGuestMatchIfFinished(event.matchState);
           }
-          setTimeout(() => {
-            navigate(`/match/${matchId}/result`);
-          }, 2000);
+          clearActiveMatch();
+          setTimeout(() => navigate(`/match/${matchId}/result`), 1800);
         } else if (event.type === 'EMOJI_REACTION') {
-          const myName = user?.username || 'Player';
-          if (event.sender && event.sender === myName) return;
+          if (event.sender && event.sender === myDisplayName) return;
           sound.playClick();
-          const reaction = {
-            id: Date.now() + Math.random(),
-            emoji: event.emoji || '🔥',
-            sender: event.sender || 'Opponent'
-          };
-          setActiveReactions(prev => [...prev.slice(-3), reaction]);
+          const reaction = { id: Date.now() + Math.random(), emoji: event.emoji || '🔥', sender: event.sender || 'Opponent' };
+          setActiveReactions((prev) => [...prev.slice(-3), reaction]);
           setLatestAlertMessage(`${reaction.sender}: ${reaction.emoji}`);
-          setTimeout(() => {
-            setActiveReactions(prev => prev.filter(r => r.id !== reaction.id));
-          }, 3200);
+          setTimeout(() => setActiveReactions((prev) => prev.filter((r) => r.id !== reaction.id)), 3000);
         } else if (event.matchState) {
           setMatch(event.matchState);
         }
       },
-      (isConnected) => setConnected(isConnected)
+      (isConnected, isReconnect) => {
+        setConnected(isConnected);
+        if (isConnected && isReconnect) {
+          refreshMatch();
+        }
+      }
     );
 
+    const unsubChat = gameSocket.subscribeChat(match.roomCode, (msg) => {
+      if (msg?.messageType === 'ERROR') {
+        setChatError(msg.error || 'Could not send message.');
+        setTimeout(() => setChatError(''), 3000);
+        return;
+      }
+      setChatMessages((prev) => [...prev.slice(-99), msg]);
+      if (socialTab !== 'CHAT') setUnreadChat((u) => u + 1);
+    });
+
     return () => {
+      unsubChat();
       gameSocket.disconnect();
     };
-  }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished, user?.username]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
 
-  // Safety-net HTTP sync in multiplayer if waiting on opponent or WebSocket disconnected
+  // Safety-net HTTP sync in multiplayer while locked or disconnected
   useEffect(() => {
-    if (match?.matchMode !== 'MULTIPLAYER' || match?.status !== 'IN_PROGRESS') return;
-    if (!moveLocked && connected) return;
-
+    if (match?.matchMode !== 'MULTIPLAYER' || match?.status !== 'IN_PROGRESS') return undefined;
+    if (!moveLocked && connected) return undefined;
     const timer = setInterval(async () => {
       try {
         const prev = matchRef.current;
         const fresh = await api.getMatch(matchId);
         if (!fresh) return;
-        const prevInn = prev?.innings?.find(i => i.inningsNumber === prev?.currentInnings);
-        const freshInn = fresh?.innings?.find(i => i.inningsNumber === fresh?.currentInnings);
+        const prevInn = prev?.innings?.find((i) => i.inningsNumber === prev?.currentInnings);
+        const freshInn = fresh?.innings?.find((i) => i.inningsNumber === fresh?.currentInnings);
         const prevBalls = prevInn?.deliveries?.length || 0;
         const freshBalls = freshInn?.deliveries?.length || 0;
-
         if (fresh.status === 'COMPLETED' || fresh.currentInnings !== prev?.currentInnings || freshBalls > prevBalls) {
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setOpponentLocked(false);
           setSubmitting(false);
           setMatch(fresh);
           if (freshBalls > prevBalls && freshInn?.deliveries?.[freshBalls - 1]) {
             setLatestDelivery(freshInn.deliveries[freshBalls - 1]);
+            setDeliveryKey((k) => k + 1);
           }
+          if (fresh.completedOver) showOverOnce(fresh.completedOver, fresh.currentInnings);
           if (fresh.status === 'COMPLETED') {
             saveGuestMatchIfFinished(fresh);
+            clearActiveMatch();
             navigate(`/match/${matchId}/result`);
           }
         }
       } catch (_) {}
     }, 2500);
-
     return () => clearInterval(timer);
-  }, [match?.matchMode, match?.status, moveLocked, connected, matchId, navigate, saveGuestMatchIfFinished]);
+  }, [match?.matchMode, match?.status, moveLocked, connected, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce]);
+
+  const handleSendChat = (text) => {
+    if (!match?.roomCode) return;
+    setChatError('');
+    const sent = gameSocket.sendChatMessage(match.roomCode, text);
+    if (!sent) setChatError('Chat reconnecting... try again in a second.');
+  };
 
   const handleSendEmoji = (emoji) => {
-    const senderName = user?.username || 'Player';
     if (match?.matchMode === 'MULTIPLAYER' && match?.roomCode) {
-      gameSocket.sendEmoji(match.roomCode, emoji, senderName);
+      gameSocket.sendEmoji(match.roomCode, emoji, myDisplayName);
     }
+    const reaction = { id: Date.now() + Math.random(), emoji, sender: 'You' };
+    setActiveReactions((prev) => [...prev.slice(-3), reaction]);
+    setTimeout(() => setActiveReactions((prev) => prev.filter((r) => r.id !== reaction.id)), 2800);
 
-    // Local instant reaction
-    const reaction = {
-      id: Date.now() + Math.random(),
-      emoji,
-      sender: 'You'
-    };
-    setActiveReactions(prev => [...prev.slice(-3), reaction]);
-    setTimeout(() => {
-      setActiveReactions(prev => prev.filter(r => r.id !== reaction.id));
-    }, 3200);
-
-    // If Computer AI mode, have the bot send a playful response back
     if (match?.matchMode === 'COMPUTER') {
       setTimeout(() => {
         const botEmojis = ['🔥', '👏', '😂', '🎯', '🚀', '⚡', '🤝', '👑'];
-        const randomBotEmoji = botEmojis[Math.floor(Math.random() * botEmojis.length)];
-        const botReaction = {
-          id: Date.now() + Math.random(),
-          emoji: randomBotEmoji,
-          sender: 'Computer AI'
-        };
-        setActiveReactions(prev => [...prev.slice(-3), botReaction]);
-        setLatestAlertMessage(`Computer AI: ${randomBotEmoji}`);
-        setTimeout(() => {
-          setActiveReactions(prev => prev.filter(r => r.id !== botReaction.id));
-        }, 3200);
-      }, 700);
+        const pick = botEmojis[Math.floor(Math.random() * botEmojis.length)];
+        const botReaction = { id: Date.now() + Math.random(), emoji: pick, sender: 'Arena AI' };
+        setActiveReactions((prev) => [...prev.slice(-3), botReaction]);
+        setLatestAlertMessage(`Arena AI: ${pick}`);
+        setTimeout(() => setActiveReactions((prev) => prev.filter((r) => r.id !== botReaction.id)), 2800);
+      }, 600);
     }
   };
 
   const handleConfirmExit = async () => {
     setShowExitModal(false);
     sound.playClick();
-    if (match?.matchMode === 'MULTIPLAYER' && match?.status === 'IN_PROGRESS') {
+    voice.leaveVoice();
+    clearActiveMatch();
+
+    if (match?.status === 'IN_PROGRESS') {
       try {
         const forfeited = await api.forfeitMatch(matchId);
         saveGuestMatchIfFinished(forfeited);
       } catch (err) {
-        console.warn('Forfeit API error:', err?.message);
+        console.warn('Forfeit API warning:', err?.message);
       }
-    } else if (isGuest && match) {
-      guestStorage.recordMatch({
-        matchId: match.id,
-        opponentName: match.players?.[1]?.playerName || 'Opponent',
-        userScore: match.innings?.[0]?.totalRuns || 0,
-        userWickets: match.wicketsLimit || 10,
-        userBallsFaced: 0,
-        oppScore: (match.innings?.[0]?.totalRuns || 0) + 1,
-        oppWickets: 0,
-        result: 'LOST',
-        resultSummary: 'Match abandoned by player (Forfeited).',
-        formatType: match.formatType,
-        oversLimit: match.oversLimit,
-        wicketsLimit: match.wicketsLimit
-      });
     }
     gameSocket.disconnect();
-    navigate('/modes');
+
+    if (typeof pendingNavRef.current === 'function') {
+      const cb = pendingNavRef.current;
+      pendingNavRef.current = null;
+      cb();
+    } else {
+      navigate('/modes');
+    }
   };
 
   const handleSelectNumber = async (selectedNumber) => {
     if (!match || match.status !== 'IN_PROGRESS' || submitting || moveLocked) return;
-
     setSubmitting(true);
     setError('');
 
+    const currentInnings = match.innings?.find((i) => i.inningsNumber === match.currentInnings);
+    const deliveryIndex = (currentInnings?.deliveries?.length || 0) + 1;
+
     if (match.matchMode === 'COMPUTER') {
       try {
-        const currentInnings = match.innings?.find(i => i.inningsNumber === match.currentInnings);
-        const deliveryIndex = (currentInnings?.deliveries?.length || 0) + 1;
-        const runsBefore = currentInnings?.totalRuns || 0;
-
         const res = await api.submitMove(matchId, selectedNumber, deliveryIndex);
-
-        const runsAfter = res.totalRuns !== undefined ? res.totalRuns : (runsBefore + (res.runsScored || 0));
-        setInningsRunsBefore(runsBefore);
-        setCurrentInningsTotal(runsAfter);
-        setLatestDelivery(res.delivery);
-
-        if (res.delivery?.isWicket) {
+        setLatestDelivery({
+          deliveryNumber: res.deliveryNumber,
+          batterNumber: res.batterNumber,
+          opponentNumber: res.opponentNumber,
+          runsScored: res.runsScored,
+          isWicket: res.isWicket,
+          commentary: res.commentary,
+          createdAt: new Date().toISOString(),
+        });
+        setDeliveryKey((k) => k + 1);
+        if (res.isWicket) {
+          sound.playWicket();
           setScreenShake(true);
-          setTimeout(() => setScreenShake(false), 600);
+          setTimeout(() => setScreenShake(false), 550);
+        } else if (res.runsScored >= 4) {
+          sound.playBatHit();
         }
-
         if (res.matchState) {
+          if (res.matchState.latestMilestone) setLatestMilestone(res.matchState.latestMilestone);
+          if (res.matchState.completedOver) showOverOnce(res.matchState.completedOver, res.currentInnings);
           setMatch(res.matchState);
           if (res.matchState.status === 'COMPLETED') {
             saveGuestMatchIfFinished(res.matchState);
-            setTimeout(() => {
-              navigate(`/match/${matchId}/result`);
-            }, 2000);
+            clearActiveMatch();
+            setTimeout(() => navigate(`/match/${matchId}/result`), 1800);
           }
         }
       } catch (err) {
@@ -364,346 +432,267 @@ export default function LiveMatchPage() {
         setSubmitting(false);
       }
     } else {
-      // Multiplayer mode: STOMP move with automatic REST fallback if WebSocket isn't ready
       setMoveLocked(true);
-      const currentInnings = match.innings?.find(i => i.inningsNumber === match.currentInnings);
-      const deliveryIndex = (currentInnings?.deliveries?.length || 0) + 1;
+      setMyLockedNumber(selectedNumber);
       const sent = gameSocket.sendMove(match.roomCode, selectedNumber, deliveryIndex);
       if (!sent) {
         try {
           const res = await api.submitMove(matchId, selectedNumber, deliveryIndex);
           if (res?.matchState) {
             setMatch(res.matchState);
-            const updatedInn = res.matchState.innings?.find(i => i.inningsNumber === res.matchState.currentInnings);
+            const updatedInn = res.matchState.innings?.find((i) => i.inningsNumber === res.matchState.currentInnings);
             const prevBalls = currentInnings?.deliveries?.length || 0;
             const newBalls = updatedInn?.deliveries?.length || 0;
             if (res.matchState.status === 'COMPLETED' || res.matchState.currentInnings !== match.currentInnings || newBalls > prevBalls) {
               setMoveLocked(false);
+              setMyLockedNumber(null);
               setOpponentLocked(false);
               setSubmitting(false);
               if (newBalls > prevBalls) {
                 setLatestDelivery(updatedInn.deliveries[newBalls - 1]);
+                setDeliveryKey((k) => k + 1);
               }
+              if (res.matchState.latestMilestone) setLatestMilestone(res.matchState.latestMilestone);
+              if (res.matchState.completedOver) showOverOnce(res.matchState.completedOver, res.matchState.currentInnings);
               if (res.matchState.status === 'COMPLETED') {
                 saveGuestMatchIfFinished(res.matchState);
-                setTimeout(() => navigate(`/match/${matchId}/result`), 2000);
+                clearActiveMatch();
+                setTimeout(() => navigate(`/match/${matchId}/result`), 1800);
               }
             }
           }
         } catch (err) {
           setError(err.message || 'Failed to submit move.');
           setMoveLocked(false);
+          setMyLockedNumber(null);
           setSubmitting(false);
         }
       }
     }
   };
 
-  if (loading) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <div className="animate-spin text-3xl mb-3">🏏</div>
-        <p className="text-sm text-slate-300">Entering stadium turf...</p>
-      </div>
-    );
-  }
+  if (loading) return <CricketLoader message="Entering the live arena..." />;
 
-  const currentInnings = match?.innings?.find(i => i.inningsNumber === match?.currentInnings) || {};
+  const currentInnings = match?.innings?.find((i) => i.inningsNumber === match?.currentInnings) || {};
   const deliveries = currentInnings?.deliveries || [];
 
-  // Derive accurate per-player role client-side so broadcast updates never flip roles
   const savedPlayerId = match?.id ? getSavedMatchPlayerId(match.id) : null;
-  const myPlayer = (savedPlayerId && match?.players?.find(p => p.id === savedPlayerId))
-    || (user?.id && match?.players?.find(p => p.userId === user.id))
-    || (match?.matchMode === 'COMPUTER' && match?.players?.find(p => !p.isComputer))
+  const myPlayer = (savedPlayerId && match?.players?.find((p) => p.id === savedPlayerId))
+    || (user?.id && match?.players?.find((p) => p.userId === user.id))
+    || (match?.matchMode === 'COMPUTER' && match?.players?.find((p) => !p.isComputer))
     || null;
+  const oppPlayer = match?.players?.find((p) => p.id !== myPlayer?.id) || null;
 
   let effectiveRole = match?.userBattingOrBowling || 'BATTING';
   if (myPlayer && currentInnings) {
-    if (currentInnings.battingPlayerId === myPlayer.id) {
-      effectiveRole = 'BATTING';
-    } else if (currentInnings.bowlingPlayerId === myPlayer.id) {
-      effectiveRole = 'BOWLING';
-    } else if (match?.matchMode === 'MULTIPLAYER') {
-      effectiveRole = 'SPECTATOR';
-    }
+    if (currentInnings.battingPlayerId === myPlayer.id) effectiveRole = 'BATTING';
+    else if (currentInnings.bowlingPlayerId === myPlayer.id) effectiveRole = 'BOWLING';
+    else if (match?.matchMode === 'MULTIPLAYER') effectiveRole = 'SPECTATOR';
   }
   const isSpectator = match?.matchMode === 'MULTIPLAYER' && effectiveRole === 'SPECTATOR';
-
-  const currentScoreDesc = currentInnings
-    ? `${currentInnings.battingPlayerName || 'Batter'}: ${currentInnings.totalRuns || 0}/${currentInnings.wicketsLost || 0} (${currentInnings.oversNotation || '0.0'} ov)`
-    : 'Match in progress';
-
-  /* ── Derived values for sticky score strip ── */
-  const stickyInnings = match?.innings?.find(i => i.inningsNumber === match?.currentInnings) || {};
-  const stickyRuns = stickyInnings.totalRuns ?? 0;
-  const stickyWickets = stickyInnings.wicketsLost ?? 0;
-  const stickyOvers = stickyInnings.oversNotation || '0.0';
-  const stickyBatter = stickyInnings.battingPlayerName || 'Batter';
-  const stickyBowler = stickyInnings.bowlingPlayerName || 'Bowler';
-  const stickyTarget = match?.targetRuns;
-  const stickyNeeded = match?.runsNeeded;
-  const stickyBallsLeft = match?.ballsRemaining;
-  const isChase = match?.currentInnings === 2;
+  const isMultiplayer = match?.matchMode === 'MULTIPLAYER';
+  const currentScoreDesc = `${currentInnings.battingPlayerName || 'Batter'}: ${currentInnings.totalRuns || 0}/${currentInnings.wicketsLost || 0} (${currentInnings.oversNotation || '0.0'} ov)`;
+  const formatLabel = match?.formatType === 'OVERS' ? `${match.oversLimit} OVERS` : `${match?.wicketsLimit || 10} WICKETS`;
+  const smartHint = match?.smartNotifications?.[0]?.title || null;
+  const disconnectedIds = Object.keys(disconnectedMap).map((k) => Number(k));
+  const disconnectedBanner = Object.values(disconnectedMap)[0];
 
   return (
-    <div className={`transition-transform ${screenShake ? 'animate-screenShake' : ''}`}>
+    <div className={`live-match-shell ${screenShake ? 'animate-screenShake' : ''}`}>
+      <div className="max-w-[1440px] mx-auto px-2.5 sm:px-4 py-2 sm:py-2.5 space-y-2.5">
+        {/* Compact Broadcast Match Info Bar */}
+        <div className="glass-panel rounded-2xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold uppercase tracking-wider min-w-0">
+            <span className="text-white">Match #{match?.id}</span>
+            <span className="text-slate-500">|</span>
+            <span className="text-[#00CFEA]">{isMultiplayer ? 'Friends Arena' : 'AI Arena'}</span>
+            <span className="text-slate-500">|</span>
+            <span className="text-[#FF7A1A]">{match?.currentInnings === 2 ? '2nd Innings' : '1st Innings'}</span>
+            <span className="text-slate-500 hidden sm:inline">|</span>
+            <span className="text-slate-300 hidden sm:inline">{formatLabel}</span>
+            {isMultiplayer && (
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] ${
+                connected ? 'bg-[#00CFEA]/15 border-[#00CFEA]/45 text-[#00CFEA]' : 'bg-[#FF7A1A]/15 border-[#FF7A1A]/50 text-[#FF9D42]'
+              }`}>
+                {connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                <span>{match?.roomCode} · {connected ? 'LIVE' : 'SYNCING'}</span>
+              </span>
+            )}
+            {!isMultiplayer && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#00CFEA]/15 border border-[#00CFEA]/40 text-[#00CFEA] text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00CFEA] animate-pulse" />
+                LIVE MATCH
+              </span>
+            )}
+          </div>
 
-      {/* ── STICKY LIVE SCORE STRIP ── always visible while playing */}
-      {match?.status === 'IN_PROGRESS' && (
-        <div className="sticky top-16 z-40 w-full bg-slate-950/95 backdrop-blur-md border-b border-blue-700/50 shadow-xl shadow-blue-950/60">
-          <div className="max-w-6xl mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs sm:text-sm">
-            {/* Innings badge */}
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${isChase ? 'bg-orange-950/80 text-orange-300 border-orange-700/60' : 'bg-blue-950/80 text-sky-300 border-blue-700/60'}`}>
-              {isChase ? '2nd Inn · Chase' : '1st Innings'}
-            </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={refreshMatch}
+              className="neu-btn flex items-center gap-1 px-2.5 py-1 rounded-xl text-slate-200 font-bold cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span className="hidden sm:inline">Sync</span>
+            </button>
+            {match?.status === 'IN_PROGRESS' && (
+              <button
+                type="button"
+                onClick={() => { pendingNavRef.current = null; setShowExitModal(true); }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/55 text-red-200 font-bold cursor-pointer"
+              >
+                <AlertTriangle className="w-3 h-3 text-[#FF7A1A]" />
+                <span>Exit Match</span>
+              </button>
+            )}
+          </div>
+        </div>
 
-            {/* Batter vs Bowler */}
-            <div className="flex items-center space-x-1.5 text-slate-300 font-medium shrink-0">
-              <span className="text-sky-400">🏏 {stickyBatter}</span>
-              <span className="text-slate-600">vs</span>
-              <span className="text-orange-400">⚾ {stickyBowler}</span>
-            </div>
+        {/* Opponent Disconnect Grace Banner */}
+        {disconnectedBanner && (
+          <div className="rounded-2xl px-3.5 py-2 bg-red-500/15 border border-red-400/50 text-red-200 text-xs font-semibold flex items-center gap-2">
+            <UserX className="w-4 h-4 shrink-0" />
+            <span>{disconnectedBanner.name} disconnected — waiting up to {disconnectedBanner.graceSeconds}s for reconnect.</span>
+          </div>
+        )}
 
-            {/* BIG Score */}
-            <div className="flex items-baseline space-x-1 font-scoreboard">
-              <span className="text-xl sm:text-2xl font-bold text-white">{stickyRuns}</span>
-              <span className="text-slate-500 text-lg">/</span>
-              <span className="text-orange-400 text-xl sm:text-2xl font-bold">{stickyWickets}</span>
-              <span className="text-slate-400 text-xs ml-2">({stickyOvers} ov)</span>
-            </div>
+        {/* Authoritative Smart Notifications (Last Ball of Innings / Over, Match Point) */}
+        <LastBallBanner notifications={match?.smartNotifications} />
 
-            {/* Chase target or format info */}
-            {isChase && stickyTarget ? (
-              <div className="flex items-center space-x-2 text-orange-200 font-semibold">
-                <span>Target <strong className="text-white font-scoreboard">{stickyTarget}</strong></span>
-                <span className="text-slate-500">·</span>
-                <span>Need <strong className="text-orange-400 font-scoreboard">{stickyNeeded}</strong>
-                  {stickyBallsLeft != null && <span className="text-slate-400 font-normal"> off {stickyBallsLeft} balls</span>}
-                </span>
-              </div>
-            ) : (
-              <div className="text-slate-400 font-medium">
-                Overs: <span className="text-sky-300 font-bold font-scoreboard">{stickyOvers}</span>
-                <span className="mx-1.5 text-slate-600">·</span>
-                Wkts left: <span className="text-orange-300 font-bold font-scoreboard">{Math.max(0, (match?.wicketsLimit || 10) - stickyWickets)}</span>
+        {error && (
+          <div className="p-2.5 rounded-2xl bg-red-500/15 border border-red-400/50 text-red-200 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Single-Screen Broadcast Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start">
+          {/* LEFT 8 COLS: Scoreboard -> Delivery Reveal (with Last 6 balls) -> 1–10 Keypad */}
+          <div className="lg:col-span-8 space-y-2.5">
+            <Scoreboard matchState={match} disconnectedPlayerIds={disconnectedIds} />
+
+            <DeliveryReveal
+              latestDelivery={latestDelivery}
+              deliveries={deliveries}
+              deliveryKey={deliveryKey}
+              role={effectiveRole}
+              isMultiplayer={isMultiplayer}
+              moveLocked={moveLocked}
+              myLockedNumber={myLockedNumber}
+              opponentLocked={opponentLocked}
+              submitting={submitting}
+            />
+
+            {isSpectator && (
+              <div className="p-2 rounded-xl glass-panel border border-[#00CFEA]/40 text-[#00CFEA] text-xs text-center font-semibold">
+                Spectator mode — watching live match feed.
               </div>
             )}
 
-            {/* Mode pill */}
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:block">
-              {match?.matchMode === 'MULTIPLAYER' ? '🌐 Multiplayer' : '🤖 vs Computer'}
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="max-w-6xl mx-auto px-4 py-4 sm:py-8">
-      {/* Top Match Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-xs">
-        <div className="flex items-center space-x-2 font-semibold">
-          <span className="text-slate-400">Match ID: #{match?.id}</span>
-          {match?.matchMode === 'MULTIPLAYER' ? (
-            connected ? (
-              <span className="flex items-center space-x-1 text-sky-400 bg-blue-950/80 px-3 py-1 rounded-full border border-blue-700/60">
-                <Wifi className="w-3.5 h-3.5 text-sky-400" />
-                <span>Room {match?.roomCode} (Live)</span>
-              </span>
-            ) : (
-              <span className="flex items-center space-x-1 text-orange-400 bg-orange-950/80 px-3 py-1 rounded-full border border-orange-800/50">
-                <WifiOff className="w-3.5 h-3.5" />
-                <span>Connecting...</span>
-              </span>
-            )
-          ) : (
-            <span className="text-sky-300 bg-blue-950/80 px-3 py-1 rounded-full border border-blue-800/60 flex items-center space-x-1.5">
-              <span>🤖 vs Computer AI</span>
-              {isGuest && (
-                <span className="text-[10px] text-orange-400 border-l border-blue-800 pl-1.5 font-normal">
-                  Guest Mode (Saved on Device)
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-
-        {/* Exit Match & Refresh Controls */}
-        <div className="flex items-center space-x-2">
-          {match?.status === 'IN_PROGRESS' && (
-            <button
-              type="button"
-              onClick={() => setShowExitModal(true)}
-              className="flex items-center space-x-1.5 text-red-300 hover:text-white px-3 py-1.5 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-800/60 hover:border-red-500 transition cursor-pointer text-xs font-bold"
-              title="Leave match (Warning: counts as forfeit)"
-            >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              <span>Exit Match</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={refreshMatch}
-            className="flex items-center space-x-1 text-slate-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-blue-950/50 border border-blue-900/50 hover:bg-blue-900/50 transition cursor-pointer"
-            title="Refresh match state"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="mb-4 p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-red-200 text-xs flex items-center space-x-2">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-400" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Primary Scoreboard Component */}
-      <Scoreboard matchState={match} deliveries={deliveries} />
-
-      {/* Main Pitch & Action Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Columns: Pitch Outcome, Keypad, Timeline & Live Emoji Chat */}
-        <div className="lg:col-span-2 space-y-6">
-          {isSpectator && (
-            <div className="p-3 rounded-xl bg-blue-950/70 border border-blue-700/50 text-sky-300 text-xs text-center font-semibold">
-              You are spectating this live multiplayer match. Controls are disabled.
+            <div className="live-match-sticky-pad">
+              <Keypad
+                onSelectNumber={handleSelectNumber}
+                disabled={submitting || isSpectator || match?.status !== 'IN_PROGRESS'}
+                locked={moveLocked}
+                role={effectiveRole === 'SPECTATOR' ? 'BATTING' : effectiveRole}
+                resetKey={`${currentInnings?.inningsNumber || 1}-${deliveries.length}`}
+              />
             </div>
-          )}
+          </div>
 
-          {/* Number Keypad */}
-          <Keypad
-            onSelectNumber={handleSelectNumber}
-            disabled={submitting || isSpectator || match?.status !== 'IN_PROGRESS'}
-            locked={moveLocked}
-            role={effectiveRole === 'SPECTATOR' ? 'BATTING' : effectiveRole}
-            resetKey={`${currentInnings?.inningsNumber || 1}-${deliveries.length}`}
-          />
+          {/* RIGHT 4 COLS: Always-visible Live Commentary + Compact Social Dock */}
+          <div className="lg:col-span-4 space-y-2.5">
+            <CommentaryFeed
+              deliveries={deliveries}
+              events={match?.events}
+              latestEventMessage={latestAlertMessage}
+              smartHint={smartHint}
+            />
 
-          {/* Real-time Emoji Chat with Opponent / Friend */}
-          <EmojiBar
-            onSendEmoji={handleSendEmoji}
-            disabled={match?.status !== 'IN_PROGRESS'}
-          />
+            {/* Quick Reactions Bar */}
+            <EmojiBar onSendEmoji={handleSendEmoji} disabled={match?.status !== 'IN_PROGRESS'} />
 
-          {/* Over Deliveries Timeline */}
-          <BallTimeline deliveries={deliveries} />
-
-          {/* Pitch Action Box */}
-          <div className="glass-panel-glow rounded-3xl p-6 text-center relative overflow-hidden border border-blue-500/30">
-            <div className="relative z-10">
-              {latestDelivery ? (
-                <div>
-                  <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 bg-blue-950 border border-blue-700/60 text-sky-300">
-                    <Zap className="w-3.5 h-3.5 text-orange-400" />
-                    <span>Ball {latestDelivery.deliveryNumber} Outcome</span>
-                  </div>
-
-                  <div className="flex items-center justify-center space-x-6 my-2">
-                    <div className="text-center">
-                      <div className="text-[11px] uppercase tracking-wider text-sky-300 font-bold">Batter Pick</div>
-                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600/30 to-sky-600/20 border border-sky-500/50 flex items-center justify-center font-scoreboard text-3xl font-bold text-white shadow-lg mx-auto mt-1">
-                        {latestDelivery.batterNumber}
-                      </div>
-                    </div>
-
-                    <div className="font-scoreboard text-2xl font-bold text-slate-500">VS</div>
-
-                    <div className="text-center">
-                      <div className="text-[11px] uppercase tracking-wider text-orange-300 font-bold">Bowler Pick</div>
-                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-600/30 to-amber-600/20 border border-orange-500/50 flex items-center justify-center font-scoreboard text-3xl font-bold text-white shadow-lg mx-auto mt-1">
-                        {latestDelivery.opponentNumber}
-                      </div>
-                    </div>
-                  </div>
-
-                  {latestDelivery.isWicket ? (
-                    <div className="mt-4 inline-block px-6 py-2.5 rounded-2xl bg-red-600/30 border border-red-500/60 text-red-300 font-display text-2xl uppercase tracking-wider font-bold animate-bounce-short">
-                      🚨 WICKET! CLEAN BOWLED! 🚨
-                    </div>
-                  ) : (
-                    <div className="mt-4 inline-block px-6 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/30 to-sky-600/20 border border-sky-400/50 text-sky-200 font-scoreboard text-2xl font-bold">
-                      +{latestDelivery.runsScored} {latestDelivery.runsScored === 1 ? 'Run' : 'Runs'}!
-                    </div>
+            {/* Compact Chat / Voice Dock */}
+            <div className="glass-panel rounded-2xl p-2 space-y-2">
+              <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = socialTab === 'CHAT' ? 'NONE' : 'CHAT';
+                    setSocialTab(next);
+                    if (next === 'CHAT') setUnreadChat(0);
+                  }}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                    socialTab === 'CHAT'
+                      ? 'bg-[#FF7A1A]/20 border-[#FF7A1A]/60 text-[#FF9D42]'
+                      : 'border-white/10 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Chat</span>
+                  {unreadChat > 0 && socialTab !== 'CHAT' && (
+                    <span className="px-1.5 rounded-full text-[9px] bg-[#FF7A1A] text-white">{unreadChat}</span>
                   )}
+                </button>
 
-                  <p className="text-xs text-slate-300 mt-3 font-medium">
-                    {latestDelivery.commentary}
+                <button
+                  type="button"
+                  onClick={() => setSocialTab(socialTab === 'VOICE' ? 'NONE' : 'VOICE')}
+                  className={`flex-1 py-1.5 px-2.5 rounded-xl flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                    socialTab === 'VOICE'
+                      ? 'bg-[#00CFEA]/20 border-[#00CFEA]/60 text-[#00CFEA]'
+                      : 'border-white/10 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>{isMultiplayer && voice.inVoice ? 'Voice: Connected' : 'Voice'}</span>
+                </button>
+              </div>
+
+              {socialTab === 'CHAT' && (
+                isMultiplayer ? (
+                  <LiveChatPanel
+                    messages={chatMessages}
+                    onSend={handleSendChat}
+                    connected={connected}
+                    myName={myDisplayName}
+                    collapsed={false}
+                    onToggleCollapse={() => setSocialTab('NONE')}
+                    unreadCount={unreadChat}
+                    error={chatError}
+                  />
+                ) : (
+                  <p className="text-[11px] text-slate-300 text-center py-2">
+                    Live text chat is available in <strong>Friends Arena</strong> matches.
                   </p>
-                </div>
-              ) : (
-                <div className="py-6">
-                  <div className="text-5xl mb-3 animate-pulse">🏏</div>
-                  <h3 className="text-xl font-display uppercase tracking-wider text-white font-bold">
-                    Ready For Delivery
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Select your number on the keypad below to bowl or bat
-                  </p>
-                </div>
+                )
               )}
 
-              {match?.matchMode === 'MULTIPLAYER' && (
-                <div className="mt-4 flex items-center justify-center space-x-2 text-xs">
-                  <div className="flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-950/60 border border-blue-800/60 text-slate-300">
-                    <span className={`w-2 h-2 rounded-full ${opponentLocked ? 'bg-orange-400 animate-pulse' : 'bg-slate-500'}`} />
-                    <span>
-                      {opponentLocked ? 'Opponent Locked In!' : 'Opponent Thinking...'}
-                    </span>
-                  </div>
-                </div>
+              {socialTab === 'VOICE' && (
+                isMultiplayer ? (
+                  <VoiceChatPanel voice={voice} enabled={match?.voiceChatEnabled !== false} />
+                ) : (
+                  <p className="text-[11px] text-slate-300 text-center py-2">
+                    Peer-to-peer WebRTC voice chat is available during live matches with friends.
+                  </p>
+                )
               )}
             </div>
-          </div>
-
-        </div>
-
-        {/* Right 1 Column: Commentary Stream */}
-        <div>
-          <CommentaryFeed
-            deliveries={deliveries}
-            latestEventMessage={latestAlertMessage}
-          />
-
-          {/* Quick Match Rules Card */}
-          <div className="glass-panel rounded-2xl p-4 mt-6 text-xs space-y-2 border border-blue-900/40">
-            <div className="font-bold uppercase tracking-wider text-sky-400 mb-1 flex items-center space-x-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-orange-400" />
-              <span>Field Strategy Tips:</span>
-            </div>
-            <p className="text-slate-300 leading-relaxed">
-              • High numbers (6, 10) yield massive runs quickly, but opponents anticipate them on boundary balls.
-            </p>
-            <p className="text-slate-300 leading-relaxed">
-              • Mix low runs (1, 2, 3) to keep the scorecard ticking and dodge dismissal traps!
-            </p>
-            <p className="text-slate-300 leading-relaxed">
-              • Use the live emoji bar to react in real-time with your friend during multiplayer battles!
-            </p>
           </div>
         </div>
       </div>
 
-      {/* Floating Emoji Reactions Stream */}
       <FloatingEmojiOverlay reactions={activeReactions} />
-
-      {/* High-End Celebration Overlay (Duck Out, Clean Bowled, 50, 100, 150, 200, Boundaries) */}
-      <CelebrationOverlay
-        delivery={latestDelivery}
-        inningsRunsBefore={inningsRunsBefore}
-        currentInningsTotal={currentInningsTotal}
-      />
-
-      {/* Ongoing Match Exit Caution Modal */}
+      <MilestoneCelebration milestone={latestMilestone} matchId={match?.id} />
+      <OverCompletionAnimation overSummary={completedOver} onDismiss={() => setCompletedOver(null)} />
       <ExitMatchModal
         isOpen={showExitModal}
-        onClose={() => setShowExitModal(false)}
+        onClose={() => { pendingNavRef.current = null; setShowExitModal(false); }}
         onConfirmExit={handleConfirmExit}
         currentScore={currentScoreDesc}
+        opponentName={oppPlayer?.playerName}
       />
     </div>
-  </div>
   );
 }
