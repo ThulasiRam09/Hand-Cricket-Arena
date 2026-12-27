@@ -1,6 +1,6 @@
-ALTER TABLE matches ADD COLUMN toss_winner_player_id BIGINT;
-ALTER TABLE matches ADD COLUMN toss_decision VARCHAR(10);
-ALTER TABLE matches ADD COLUMN rematch_parent_match_id BIGINT;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS toss_winner_player_id BIGINT;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS toss_decision VARCHAR(10);
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS rematch_parent_match_id BIGINT;
 
 CREATE TABLE IF NOT EXISTS match_events (
     id BIGSERIAL PRIMARY KEY,
