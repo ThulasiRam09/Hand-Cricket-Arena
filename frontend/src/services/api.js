@@ -15,6 +15,40 @@ export function getBackendOrigin() {
   return typeof window !== 'undefined' ? window.location.origin : '';
 }
 
+export function navigateToExternalUrl(url) {
+  window.location.assign(url);
+}
+
+export async function resolveOAuthAuthorizationUrl(providerKey = 'google', cachedProviders = null) {
+  const fallbackPath = `/oauth2/authorization/${providerKey}`;
+  let providers = cachedProviders;
+
+  if (!providers) {
+    try {
+      providers = await api.getOAuthProviders();
+    } catch (_) {
+      providers = null;
+    }
+  }
+
+  if (providers && providers[providerKey] && providers[providerKey].configured === false) {
+    return {
+      ok: false,
+      configured: false,
+      providers,
+      error: 'Google OAuth is not configured on this server yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend environment variables (see README).',
+    };
+  }
+
+  const authPath = providers?.[providerKey]?.authorizationUrl || fallbackPath;
+  return {
+    ok: true,
+    configured: true,
+    providers,
+    url: `${getBackendOrigin()}${authPath}`,
+  };
+}
+
 export function getSavedMatchPlayerId(matchId) {
   try {
     const raw = localStorage.getItem(MATCH_PLAYER_MAP_KEY);

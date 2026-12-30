@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { api, getBackendOrigin } from '../services/api';
+import { api, resolveOAuthAuthorizationUrl, navigateToExternalUrl } from '../services/api';
 import { sound } from '../utils/sound';
 import { Sun, Moon, Volume2, Sparkles, Mic, CheckCircle2, AlertTriangle, Link2, Bell, Unlink } from 'lucide-react';
 
@@ -11,7 +11,8 @@ export default function SettingsPage() {
   const [muted, setMuted] = useState(sound.isSoundMuted());
   const [micTest, setMicTest] = useState({ status: 'idle', message: '' });
   const [linked, setLinked] = useState({ hasPassword: true, emailVerified: false, providers: [] });
-  const [providerStatus, setProviderStatus] = useState({ google: { configured: false } });
+  const [providerStatus, setProviderStatus] = useState(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
   const [emailNotifs, setEmailNotifs] = useState(user?.emailNotificationsEnabled !== false);
   const [accountMsg, setAccountMsg] = useState({ type: '', text: '' });
 
@@ -55,13 +56,18 @@ export default function SettingsPage() {
     }
   };
 
-  const handleLink = (key) => {
-    const info = providerStatus[key];
-    if (!info?.configured) {
-      setAccountMsg({ type: 'err', text: `${key.toUpperCase()} OAuth is not configured on this server.` });
+  const handleLink = async (key) => {
+    if (oauthLoading) return;
+    setAccountMsg({ type: '', text: '' });
+    setOauthLoading(true);
+    const result = await resolveOAuthAuthorizationUrl(key, providerStatus);
+    if (result.providers) setProviderStatus(result.providers);
+    if (!result.ok) {
+      setAccountMsg({ type: 'err', text: result.error });
+      setOauthLoading(false);
       return;
     }
-    window.location.href = `${getBackendOrigin()}${info.authorizationUrl}`;
+    navigateToExternalUrl(result.url);
   };
 
   const handleTestMic = async () => {
@@ -152,8 +158,8 @@ export default function SettingsPage() {
                   <Unlink className="w-3.5 h-3.5" /> Unlink
                 </button>
               ) : (
-                <button type="button" onClick={() => handleLink('google')} className="neu-btn px-3 py-1.5 rounded-xl font-bold text-[#00CFEA] cursor-pointer">
-                  Connect
+                <button type="button" disabled={oauthLoading} onClick={() => handleLink('google')} className="neu-btn px-3 py-1.5 rounded-xl font-bold text-[#00CFEA] cursor-pointer disabled:opacity-60">
+                  {oauthLoading ? 'Connecting...' : 'Connect'}
                 </button>
               )}
             </div>
