@@ -51,6 +51,21 @@ describe('Live Match Broadcast Components', () => {
     expect(screen.getByText('7')).toBeInTheDocument();
   });
 
+  it('DeliveryReveal prompts player clearly when opponent has locked in a secret number', () => {
+    render(
+      <DeliveryReveal
+        latestDelivery={null}
+        deliveries={[]}
+        role="BOWLING"
+        isMultiplayer
+        moveLocked={false}
+        opponentLocked
+      />
+    );
+    expect(screen.getByText(/Opponent has locked in their number!/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pick your number \(1–10\) below to reveal both numbers!/i)).toBeInTheDocument();
+  });
+
   it('LastBallBanner renders FINAL BALL OF THE INNINGS! and FINAL BALL OF THE OVER!', () => {
     const { rerender } = render(
       <LastBallBanner

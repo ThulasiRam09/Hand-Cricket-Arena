@@ -185,6 +185,14 @@ public class MultiplayerGameManager {
         return session != null && session.pendingMoves.containsKey(matchPlayerId);
     }
 
+    public boolean isOpponentMoveLocked(String roomCode, Long myPlayerId) {
+        if (roomCode == null) return false;
+        RoomSession session = activeRooms.get(MatchService.normalizeRoomCode(roomCode));
+        if (session == null || session.pendingMoves.isEmpty()) return false;
+        if (myPlayerId == null) return true;
+        return session.pendingMoves.keySet().stream().anyMatch(id -> !myPlayerId.equals(id));
+    }
+
     private MatchResponse resolveSimultaneousMoves(Match match, RoomSession session, Long callerUserId, String callerGuestToken) {
         String roomCode = MatchService.normalizeRoomCode(match.getRoomCode());
         Innings currentInnings = match.getInnings().stream()

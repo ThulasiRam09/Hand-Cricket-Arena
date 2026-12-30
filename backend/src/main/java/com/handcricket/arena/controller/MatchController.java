@@ -68,8 +68,15 @@ public class MatchController {
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
         String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse response = matchService.getMatchById(id, userId, guestToken);
-        return ResponseEntity.ok(response);
+        MatchResponse base = matchService.getMatchById(id, userId, guestToken);
+        if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
+            Long myPlayerId = matchService.resolveCallerPlayerId(id, userId, guestToken);
+            boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
+            if (oppLocked != base.opponentMoveLocked()) {
+                base = matchService.getMatchById(id, userId, guestToken, oppLocked);
+            }
+        }
+        return ResponseEntity.ok(base);
     }
 
     @GetMapping("/code/{roomCode}")
@@ -80,8 +87,15 @@ public class MatchController {
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
         String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse response = matchService.getMatchByCode(roomCode, userId, guestToken);
-        return ResponseEntity.ok(response);
+        MatchResponse base = matchService.getMatchByCode(roomCode, userId, guestToken);
+        if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
+            Long myPlayerId = matchService.resolveCallerPlayerId(base.id(), userId, guestToken);
+            boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
+            if (oppLocked != base.opponentMoveLocked()) {
+                base = matchService.getMatchByCode(roomCode, userId, guestToken, oppLocked);
+            }
+        }
+        return ResponseEntity.ok(base);
     }
 
     @PostMapping("/join")
@@ -153,9 +167,18 @@ public class MatchController {
                     .filter(i -> i.inningsNumber() == updated.currentInnings())
                     .findFirst()
                     .orElse(null);
-            DeliveryDto lastDelivery = (latestInn != null && latestInn.deliveries() != null && !latestInn.deliveries().isEmpty())
-                    ? latestInn.deliveries().get(latestInn.deliveries().size() - 1)
-                    : null;
+            DeliveryDto lastDelivery = null;
+            if (latestInn != null && latestInn.deliveries() != null && !latestInn.deliveries().isEmpty()) {
+                lastDelivery = latestInn.deliveries().get(latestInn.deliveries().size() - 1);
+            } else if (updated.currentInnings() > 1) {
+                InningsDto prevInn = updated.innings().stream()
+                        .filter(i -> i.inningsNumber() == updated.currentInnings() - 1)
+                        .findFirst()
+                        .orElse(null);
+                if (prevInn != null && prevInn.deliveries() != null && !prevInn.deliveries().isEmpty()) {
+                    lastDelivery = prevInn.deliveries().get(prevInn.deliveries().size() - 1);
+                }
+            }
             return ResponseEntity.ok(new MoveResponse(
                     updated.id(),
                     updated.currentInnings(),

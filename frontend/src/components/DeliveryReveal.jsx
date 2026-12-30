@@ -56,6 +56,14 @@ export default function DeliveryReveal({
         )}
       </div>
 
+      {/* Clear Opponent Locked Banner (fair-play hidden pick until you submit) */}
+      {isMultiplayer && opponentLocked && !showLockedState && (
+        <div className="rounded-xl px-3 py-2 bg-[#00CFEA]/15 border border-[#00CFEA]/55 flex items-center justify-center gap-2 text-xs font-bold text-[#00CFEA] animate-pulse">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>Opponent has locked in their number! Pick your number (1–10) below to reveal both numbers!</span>
+        </div>
+      )}
+
       {/* Main Number Comparison Row (with compact inline pitch strip) */}
       <div className="relative py-1">
         <div

@@ -693,27 +693,45 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchById(Long matchId, Long userId) {
-        return getMatchById(matchId, userId, null);
+        return getMatchById(matchId, userId, null, false);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchById(Long matchId, Long userId, String guestToken) {
+        return getMatchById(matchId, userId, guestToken, false);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchById(Long matchId, Long userId, String guestToken, boolean opponentMoveLocked) {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
-        return matchMapper.toMatchResponse(match, userId, guestToken, false);
+        return matchMapper.toMatchResponse(match, userId, guestToken, opponentMoveLocked);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId) {
-        return getMatchByCode(roomCode, userId, null);
+        return getMatchByCode(roomCode, userId, null, false);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken) {
+        return getMatchByCode(roomCode, userId, guestToken, false);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken, boolean opponentMoveLocked) {
         String normalizedCode = normalizeRoomCode(roomCode);
         Match match = matchRepository.findByRoomCode(normalizedCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with room code: " + normalizedCode));
-        return matchMapper.toMatchResponse(match, userId, guestToken, false);
+        return matchMapper.toMatchResponse(match, userId, guestToken, opponentMoveLocked);
+    }
+
+    @Transactional(readOnly = true)
+    public Long resolveCallerPlayerId(Long matchId, Long userId, String guestToken) {
+        Match match = matchRepository.findById(matchId).orElse(null);
+        if (match == null) return null;
+        MatchPlayer player = findMatchPlayer(match, userId, guestToken);
+        return player != null ? player.getId() : null;
     }
 
     @Transactional

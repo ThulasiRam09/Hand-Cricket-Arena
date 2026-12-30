@@ -24,6 +24,26 @@ import {
   AlertCircle, Wifi, WifiOff, RefreshCw, AlertTriangle, MessageSquare, Radio, UserX
 } from 'lucide-react';
 
+function countTotalDeliveries(m) {
+  if (!m?.innings) return 0;
+  return m.innings.reduce((sum, inn) => sum + (inn?.deliveries?.length || 0), 0);
+}
+
+function getMostRecentDelivery(m) {
+  if (!m?.innings) return null;
+  const cur = m.innings.find((i) => i.inningsNumber === m.currentInnings);
+  if (cur?.deliveries?.length > 0) {
+    return cur.deliveries[cur.deliveries.length - 1];
+  }
+  if (m.currentInnings > 1) {
+    const prev = m.innings.find((i) => i.inningsNumber === m.currentInnings - 1);
+    if (prev?.deliveries?.length > 0) {
+      return prev.deliveries[prev.deliveries.length - 1];
+    }
+  }
+  return null;
+}
+
 export default function LiveMatchPage() {
   const { matchId } = useParams();
   const { user, isGuest } = useAuth();
@@ -133,9 +153,10 @@ export default function LiveMatchPage() {
     try {
       const data = await api.getMatch(matchId);
       setMatch(data);
-      const inn = data?.innings?.find((i) => i.inningsNumber === data?.currentInnings);
-      if (inn?.deliveries?.length > 0) {
-        setLatestDelivery(inn.deliveries[inn.deliveries.length - 1]);
+      setOpponentLocked(Boolean(data?.opponentMoveLocked));
+      const recentDel = getMostRecentDelivery(data);
+      if (recentDel) {
+        setLatestDelivery(recentDel);
       }
       if (data?.status === 'COMPLETED') {
         saveGuestMatchIfFinished(data);
@@ -150,8 +171,9 @@ export default function LiveMatchPage() {
   }, [matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
 
   useEffect(() => {
+    lastEventSeqRef.current = 0;
     refreshMatch();
-  }, [refreshMatch]);
+  }, [matchId, refreshMatch]);
 
   // Browser back button & reload guard
   useEffect(() => {
@@ -304,40 +326,42 @@ export default function LiveMatchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
 
-  // Safety-net HTTP sync in multiplayer while locked or disconnected
+  // Continuous safety-net HTTP sync in multiplayer (keeps opponentLocked + resolved balls in sync even if a WS frame drops)
   useEffect(() => {
     if (match?.matchMode !== 'MULTIPLAYER' || match?.status !== 'IN_PROGRESS') return undefined;
-    if (!moveLocked && connected) return undefined;
     const timer = setInterval(async () => {
       try {
         const prev = matchRef.current;
         const fresh = await api.getMatch(matchId);
         if (!fresh) return;
-        const prevInn = prev?.innings?.find((i) => i.inningsNumber === prev?.currentInnings);
-        const freshInn = fresh?.innings?.find((i) => i.inningsNumber === fresh?.currentInnings);
-        const prevBalls = prevInn?.deliveries?.length || 0;
-        const freshBalls = freshInn?.deliveries?.length || 0;
-        if (fresh.status === 'COMPLETED' || fresh.currentInnings !== prev?.currentInnings || freshBalls > prevBalls) {
+        const prevTotal = countTotalDeliveries(prev);
+        const freshTotal = countTotalDeliveries(fresh);
+        if (fresh.status === 'COMPLETED' || fresh.currentInnings !== prev?.currentInnings || freshTotal > prevTotal) {
           setMoveLocked(false);
           setMyLockedNumber(null);
-          setOpponentLocked(false);
+          setOpponentLocked(Boolean(fresh.opponentMoveLocked));
           setSubmitting(false);
+          setError('');
           setMatch(fresh);
-          if (freshBalls > prevBalls && freshInn?.deliveries?.[freshBalls - 1]) {
-            setLatestDelivery(freshInn.deliveries[freshBalls - 1]);
+          const recentDel = getMostRecentDelivery(fresh);
+          if (recentDel) {
+            setLatestDelivery(recentDel);
             setDeliveryKey((k) => k + 1);
           }
+          if (fresh.latestMilestone) setLatestMilestone(fresh.latestMilestone);
           if (fresh.completedOver) showOverOnce(fresh.completedOver, fresh.currentInnings);
           if (fresh.status === 'COMPLETED') {
             saveGuestMatchIfFinished(fresh);
             clearActiveMatch();
             navigate(`/match/${matchId}/result`);
           }
+        } else {
+          setOpponentLocked(Boolean(fresh.opponentMoveLocked));
         }
       } catch (_) {}
-    }, 2500);
+    }, 2000);
     return () => clearInterval(timer);
-  }, [match?.matchMode, match?.status, moveLocked, connected, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce]);
+  }, [match?.matchMode, match?.status, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce]);
 
   const handleSendChat = async (text) => {
     if (!match?.roomCode) return;
@@ -450,39 +474,55 @@ export default function LiveMatchPage() {
     } else {
       setMoveLocked(true);
       setMyLockedNumber(selectedNumber);
-      const sent = gameSocket.sendMove(match.roomCode, selectedNumber, deliveryIndex);
-      if (!sent) {
-        try {
-          const res = await api.submitMove(matchId, selectedNumber, deliveryIndex);
-          if (res?.matchState) {
-            setMatch(res.matchState);
-            const updatedInn = res.matchState.innings?.find((i) => i.inningsNumber === res.matchState.currentInnings);
-            const prevBalls = currentInnings?.deliveries?.length || 0;
-            const newBalls = updatedInn?.deliveries?.length || 0;
-            if (res.matchState.status === 'COMPLETED' || res.matchState.currentInnings !== match.currentInnings || newBalls > prevBalls) {
-              setMoveLocked(false);
-              setMyLockedNumber(null);
-              setOpponentLocked(false);
-              setSubmitting(false);
-              if (newBalls > prevBalls) {
-                setLatestDelivery(updatedInn.deliveries[newBalls - 1]);
-                setDeliveryKey((k) => k + 1);
-              }
-              if (res.matchState.latestMilestone) setLatestMilestone(res.matchState.latestMilestone);
-              if (res.matchState.completedOver) showOverOnce(res.matchState.completedOver, res.matchState.currentInnings);
-              if (res.matchState.status === 'COMPLETED') {
-                saveGuestMatchIfFinished(res.matchState);
-                clearActiveMatch();
-                setTimeout(() => navigate(`/match/${matchId}/result`), 1800);
+      try {
+        const prevTotal = countTotalDeliveries(matchRef.current || match);
+        const res = await api.submitMove(matchId, selectedNumber, deliveryIndex);
+        if (res?.matchState) {
+          const fresh = res.matchState;
+          const freshTotal = countTotalDeliveries(fresh);
+          if (fresh.status === 'COMPLETED' || fresh.currentInnings !== match.currentInnings || freshTotal > prevTotal) {
+            setMoveLocked(false);
+            setMyLockedNumber(null);
+            setOpponentLocked(false);
+            setMatch(fresh);
+            const recentDel = getMostRecentDelivery(fresh) || (res.deliveryNumber > 0 ? {
+              deliveryNumber: res.deliveryNumber,
+              batterNumber: res.batterNumber,
+              opponentNumber: res.opponentNumber,
+              runsScored: res.runsScored,
+              isWicket: res.isWicket,
+              commentary: res.commentary,
+              createdAt: new Date().toISOString(),
+            } : null);
+            if (recentDel) {
+              setLatestDelivery(recentDel);
+              setDeliveryKey((k) => k + 1);
+              if (recentDel.isWicket) {
+                sound.playWicket();
+                setScreenShake(true);
+                setTimeout(() => setScreenShake(false), 550);
+              } else if (recentDel.runsScored >= 4) {
+                sound.playBatHit();
               }
             }
+            if (fresh.latestMilestone) setLatestMilestone(fresh.latestMilestone);
+            if (fresh.completedOver) showOverOnce(fresh.completedOver, fresh.currentInnings);
+            if (fresh.status === 'COMPLETED') {
+              saveGuestMatchIfFinished(fresh);
+              clearActiveMatch();
+              setTimeout(() => navigate(`/match/${matchId}/result`), 1800);
+            }
+          } else {
+            // Still waiting for opponent's secret number
+            setOpponentLocked(Boolean(fresh.opponentMoveLocked));
           }
-        } catch (err) {
-          setError(err.message || 'Failed to submit move.');
-          setMoveLocked(false);
-          setMyLockedNumber(null);
-          setSubmitting(false);
         }
+      } catch (err) {
+        setError(err.message || 'Failed to submit move.');
+        setMoveLocked(false);
+        setMyLockedNumber(null);
+      } finally {
+        setSubmitting(false);
       }
     }
   };
