@@ -124,6 +124,8 @@ export const api = {
   linkOAuthAccount: (data) => request('/auth/oauth2/link', { method: 'POST', body: JSON.stringify(data) }),
   getLinkedAccounts: () => request('/auth/linked-accounts'),
   unlinkOAuthAccount: (provider) => request(`/auth/linked-accounts/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
+  getEmailStatus: () => request('/auth/email-status'),
+  sendTestEmail: () => request('/auth/email-test', { method: 'POST' }),
 
   // Transactional Email Flows
   verifyEmail: (token) => request('/email/verify', { method: 'POST', body: JSON.stringify({ token }) }),

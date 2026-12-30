@@ -18,15 +18,17 @@ export default function DeliveryReveal({
   myLockedNumber = null,
   opponentLocked = false,
   submitting = false,
+  myName = 'You',
+  opponentName = 'Opponent',
 }) {
   const [selectedBall, setSelectedBall] = useState(null);
 
   const isWicket = Boolean(latestDelivery?.isWicket);
   const runs = latestDelivery?.runsScored || 0;
   const recentSix = deliveries.slice(-6);
-
-  const waiting = isMultiplayer && moveLocked && !latestDelivery?.pendingCleared;
   const showLockedState = isMultiplayer && moveLocked;
+  const myAction = role === 'BATTING' ? 'bat' : 'bowl';
+  const oppAction = role === 'BATTING' ? 'bowl' : 'bat';
 
   const userNumber = latestDelivery
     ? (role === 'BATTING' ? latestDelivery.batterNumber : latestDelivery.opponentNumber)
@@ -51,16 +53,51 @@ export default function DeliveryReveal({
         {isMultiplayer && (
           <span className="flex items-center gap-1.5 text-[10px] font-semibold normal-case tracking-normal text-slate-300">
             <span className={`w-1.5 h-1.5 rounded-full ${opponentLocked ? 'bg-[#00CFEA] animate-pulse' : 'bg-[#FF7A1A]'}`} />
-            {opponentLocked ? 'Opponent locked in!' : 'Opponent choosing...'}
+            {opponentLocked ? `${opponentName} locked in` : `${opponentName} choosing...`}
           </span>
         )}
       </div>
+
+      {/* Mutual Live Turn & Choice Status Strip (Multiplayer) */}
+      {isMultiplayer && role !== 'SPECTATOR' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-bold">
+          <div className={`rounded-xl px-3 py-1.5 border flex items-center gap-2 ${
+            showLockedState
+              ? 'bg-[#00CFEA]/15 border-[#00CFEA]/55 text-[#00CFEA]'
+              : 'bg-[#FF7A1A]/15 border-[#FF7A1A]/50 text-[#FF9D42]'
+          }`}>
+            {showLockedState ? (
+              <span>✓ You locked in ({myLockedNumber ?? '•'}) to {myAction}</span>
+            ) : (
+              <span>⚡ Your turn — pick a number to {myAction}</span>
+            )}
+          </div>
+          <div className={`rounded-xl px-3 py-1.5 border flex items-center gap-2 ${
+            opponentLocked
+              ? 'bg-[#00CFEA]/18 border-[#00CFEA]/65 text-[#00CFEA]'
+              : 'bg-amber-500/12 border-amber-400/45 text-amber-300 animate-pulse'
+          }`}>
+            {opponentLocked ? (
+              <span>🔒 {opponentName} has chosen ({oppAction})!</span>
+            ) : (
+              <span>⏳ {opponentName} is choosing to {oppAction}...</span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Clear Opponent Locked Banner (fair-play hidden pick until you submit) */}
       {isMultiplayer && opponentLocked && !showLockedState && (
         <div className="rounded-xl px-3 py-2 bg-[#00CFEA]/15 border border-[#00CFEA]/55 flex items-center justify-center gap-2 text-xs font-bold text-[#00CFEA] animate-pulse">
           <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>Opponent has locked in their number! Pick your number (1–10) below to reveal both numbers!</span>
+          <span>{opponentName} locked their {oppAction} number! Choose your number (1–10) to {myAction} and reveal!</span>
+        </div>
+      )}
+
+      {/* Clear Waiting Banner when you locked first */}
+      {isMultiplayer && showLockedState && !opponentLocked && (
+        <div className="rounded-xl px-3 py-2 bg-[#FF7A1A]/12 border border-[#FF7A1A]/45 flex items-center justify-center gap-2 text-xs font-bold text-[#FF9D42]">
+          <span>✓ Your {myAction} number ({myLockedNumber ?? '•'}) is locked — waiting for {opponentName} to {oppAction}...</span>
         </div>
       )}
 
@@ -127,7 +164,7 @@ export default function DeliveryReveal({
               <div className="flex flex-col items-center gap-1">
                 <div className="flex items-center gap-1.5">
                   <CricketLottie name={isWicket ? 'stumps' : 'bat'} loop={false} className="w-8 h-8" />
-                  <span className="font-display font-extrabold text-sm text-white/90">VS</span>
+                  <span className="font-display font-extrabold text-sm text-white">VS</span>
                 </div>
                 <span className={`px-2.5 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide ${outcomeBadge}`}>
                   {isWicket ? 'WICKET · OUT!' : `+${runs} ${runs === 1 ? 'RUN' : 'RUNS'} · NOT OUT`}

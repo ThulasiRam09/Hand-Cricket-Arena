@@ -6,6 +6,7 @@ export default function LiveChatPanel({
   onSend,
   connected = false,
   myName = 'You',
+  myUserId = null,
   collapsed = false,
   onToggleCollapse,
   unreadCount = 0,
@@ -71,7 +72,7 @@ export default function LiveChatPanel({
                     </div>
                   );
                 }
-                const isSelf = m.senderName === myName || m.isSelf;
+                const isSelf = (myUserId != null && m.senderId === myUserId) || m.senderName === myName || m.isSelf;
                 const time = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
                 return (
                   <div key={m.id || idx} className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
@@ -106,7 +107,7 @@ export default function LiveChatPanel({
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 300))}
-              placeholder={connected ? 'Type a message...' : 'Connecting chat...'}
+              placeholder="Type a message..."
               maxLength={300}
               className="arena-input flex-1 px-3 py-2 rounded-xl text-xs"
               aria-label="Chat message"

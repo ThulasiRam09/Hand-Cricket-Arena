@@ -66,16 +66,18 @@ export default function App() {
               <Route path="/history" element={<ProtectedRoute allowGuest><MatchHistoryPage /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute allowGuest><ProfilePage /></ProtectedRoute>} />
 
-              {/* Instant-Play Arena & Friends Routes (no mandatory sign-up required) */}
+              {/* Instant-Play AI Arena (guests allowed) */}
               <Route path="/ai-arena" element={<AIArenaPage />} />
-              <Route path="/friends" element={<FriendsArenaPage />} />
-              <Route path="/rooms/create" element={<MatchSetupPage />} />
-              <Route path="/rooms/join" element={<JoinRoomPage />} />
               <Route path="/modes" element={<GameModeSelectPage />} />
               <Route path="/setup" element={<MatchSetupPage />} />
-              <Route path="/room/:roomCode" element={<WaitingRoomPage />} />
               <Route path="/match/:matchId" element={<LiveMatchPage />} />
               <Route path="/match/:matchId/result" element={<MatchResultPage />} />
+
+              {/* Authenticated-Only Friends Arena (no guest accounts) */}
+              <Route path="/friends" element={<ProtectedRoute><FriendsArenaPage /></ProtectedRoute>} />
+              <Route path="/rooms/create" element={<ProtectedRoute><MatchSetupPage /></ProtectedRoute>} />
+              <Route path="/rooms/join" element={<ProtectedRoute><JoinRoomPage /></ProtectedRoute>} />
+              <Route path="/room/:roomCode" element={<ProtectedRoute><WaitingRoomPage /></ProtectedRoute>} />
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

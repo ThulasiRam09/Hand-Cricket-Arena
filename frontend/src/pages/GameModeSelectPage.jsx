@@ -27,9 +27,8 @@ export default function GameModeSelectPage() {
 
   const handleCreateRoom = () => {
     sound.playClick();
-    if (!isAuthenticated && !isGuest) {
-      setTargetAction('CREATE_ROOM');
-      setAuthModalOpen(true);
+    if (!isAuthenticated) {
+      navigate('/login?next=%2Ffriends&reason=friends_auth_required');
       return;
     }
     navigate('/setup?mode=MULTIPLAYER');
@@ -46,9 +45,8 @@ export default function GameModeSelectPage() {
       return;
     }
 
-    if (!isAuthenticated && !isGuest) {
-      setTargetAction('JOIN_ROOM');
-      setAuthModalOpen(true);
+    if (!isAuthenticated) {
+      navigate(`/login?next=${encodeURIComponent(`/room/${cleanCode}`)}&reason=friends_auth_required`);
       return;
     }
 
@@ -146,9 +144,16 @@ export default function GameModeSelectPage() {
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-600/30 to-amber-500/20 border border-orange-500/50 flex items-center justify-center text-3xl mb-4">
               👥
             </div>
-            <h2 className="text-2xl font-display uppercase tracking-wide text-white font-bold mb-2">
-              Play with Friend
-            </h2>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h2 className="text-2xl font-display uppercase tracking-wide text-white font-bold">
+                Play with Friend
+              </h2>
+              {!isAuthenticated && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FF7A1A]/15 border border-[#FF7A1A]/45 text-[#FF9D42] shrink-0">
+                  Account Required
+                </span>
+              )}
+            </div>
             <p className="text-sm text-slate-300 leading-relaxed mb-4">
               Real-time multiplayer over WebSockets! Host a private room with custom rules, or join an active room with a 6-digit code.
             </p>

@@ -130,7 +130,7 @@ export default function FriendsArenaPage() {
           <Users className="w-10 h-10 text-orange-400 mx-auto" />
           <h2 className="text-xl font-display font-bold text-white">Sign In To Manage Friends</h2>
           <p className="text-xs text-slate-300 max-w-md mx-auto">
-            Create an account to search players, manage friend requests, send match invites, and save your multiplayer stats. You can still join a room with a code right now!
+            Create an account to search players, manage friend requests, send match invites, chat live with voice, and play fair multiplayer matches. Guest accounts are limited to AI Arena.
           </p>
           <div className="flex justify-center gap-3">
             <Link to="/login" className="px-5 py-2.5 rounded-xl neu-btn text-xs font-bold text-white">Log In</Link>

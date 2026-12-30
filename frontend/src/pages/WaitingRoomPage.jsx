@@ -5,16 +5,15 @@ import { api, getSavedMatchPlayerId, saveMatchPlayerId } from '../services/api';
 import { gameSocket } from '../services/websocket';
 import { sound } from '../utils/sound';
 import AuthChoiceModal from '../components/AuthChoiceModal';
-import { Copy, Check, Play, ShieldAlert, Wifi, WifiOff, Link2, UserPlus, Coins, Radio, User } from 'lucide-react';
+import { Copy, Check, Play, ShieldAlert, Wifi, WifiOff, Link2, UserPlus, Coins, Radio } from 'lucide-react';
 
 export default function WaitingRoomPage() {
   const { roomCode } = useParams();
   const normalizedCode = (roomCode || '').trim().toUpperCase();
-  const { user, isAuthenticated, isGuest, continueAsGuest } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [match, setMatch] = useState(null);
-  const [guestName, setGuestName] = useState('Guest Challenger');
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -135,9 +134,9 @@ export default function WaitingRoomPage() {
 
   const handleJoinClick = () => {
     sound.playClick();
-    if (!isAuthenticated && !isGuest) {
-      const name = guestName.trim() || 'Guest Challenger';
-      continueAsGuest(name);
+    if (!isAuthenticated) {
+      navigate(`/login?next=${encodeURIComponent(`/room/${normalizedCode}`)}&reason=friends_auth_required`);
+      return;
     }
     performJoinRoom();
   };
@@ -305,21 +304,6 @@ export default function WaitingRoomPage() {
       {/* Join / Fair Coin Toss / Start Controls */}
       {canJoinThisRoom ? (
         <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-3 border border-[#00CFEA]/35">
-          {!isAuthenticated && (
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-[#00CFEA] flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5" /> Enter Your Name (No Sign-Up Needed)
-              </label>
-              <input
-                type="text"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                placeholder="Guest Challenger"
-                maxLength={18}
-                className="arena-input w-full px-3.5 py-2.5 rounded-xl text-sm"
-              />
-            </div>
-          )}
           <button
             type="button"
             onClick={handleJoinClick}
@@ -327,16 +311,8 @@ export default function WaitingRoomPage() {
             className="btn-secondary-cyan w-full py-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <UserPlus className="w-5 h-5" />
-            <span>{joining ? 'Joining Room...' : isAuthenticated ? 'Join Match as Challenger' : 'Join Match as Guest'}</span>
+            <span>{joining ? 'Joining Room...' : 'Join Match as Challenger'}</span>
           </button>
-          {!isAuthenticated && (
-            <p className="text-[11px] text-slate-400 text-center">
-              Want cloud stats?{' '}
-              <Link to={`/login?next=${encodeURIComponent(`/room/${normalizedCode}`)}`} className="text-[#FF7A1A] font-bold hover:underline">
-                Sign in optionally
-              </Link>
-            </p>
-          )}
         </div>
       ) : player2 ? (
         <div className="space-y-3">

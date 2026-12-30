@@ -23,7 +23,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -38,6 +40,7 @@ public class OAuthController {
     private final TransactionalEmailService emailService;
     private final EmailTemplateBuilder templates;
     private final EmailDeliveryEventRepository emailDeliveryEventRepository;
+    private final Map<Long, Instant> lastTestEmailAt = new ConcurrentHashMap<>();
 
     @Value("${app.frontend.url:http://localhost:4000}")
     private String frontendUrl;
@@ -158,6 +161,38 @@ public class OAuthController {
         resp.put("from", emailService.resolveFromAddress(resolvedProvider));
         resp.put("emailNotificationsEnabled", user.isEmailNotificationsEnabled());
         resp.put("recentEvents", recentEvents);
+        return ResponseEntity.ok(resp);
+    }
+
+    @PostMapping("/email-test")
+    public ResponseEntity<?> sendTestEmail(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        Instant now = Instant.now();
+        Instant prev = lastTestEmailAt.get(principal.getId());
+        if (prev != null && now.isBefore(prev.plusSeconds(10))) {
+            throw new BadRequestException("Please wait a few seconds before sending another test email.");
+        }
+        lastTestEmailAt.put(principal.getId(), now);
+
+        User user = userRepository.findById(principal.getId()).orElseThrow();
+        String resolvedProvider = emailService.resolveProvider();
+        String from = emailService.resolveFromAddress(resolvedProvider);
+        boolean sent = emailService.sendNow(
+                user.getEmail(),
+                "HandCricket Arena — Email Delivery Test",
+                templates.signInAlert(user.getDisplayName(), "Email Delivery Test", frontendUrl.replaceAll("/+$", "")),
+                "TEST_EMAIL"
+        );
+        List<EmailDeliveryEvent> events = emailDeliveryEventRepository
+                .findByRecipientEmailOrderByCreatedAtDesc(user.getEmail().toLowerCase());
+        EmailDeliveryEvent latest = events.isEmpty() ? null : events.get(0);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("sent", sent);
+        resp.put("provider", resolvedProvider);
+        resp.put("from", from);
+        resp.put("recipient", user.getEmail());
+        resp.put("status", latest != null ? latest.getStatus() : (sent ? "SENT" : "FAILED"));
+        resp.put("errorMessage", latest != null ? latest.getErrorMessage() : null);
         return ResponseEntity.ok(resp);
     }
 

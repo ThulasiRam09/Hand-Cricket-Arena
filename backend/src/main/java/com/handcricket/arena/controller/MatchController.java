@@ -1,6 +1,7 @@
 package com.handcricket.arena.controller;
 
 import com.handcricket.arena.dto.*;
+import com.handcricket.arena.exception.UnauthorizedException;
 import com.handcricket.arena.game.MatchMode;
 import com.handcricket.arena.security.UserPrincipal;
 import com.handcricket.arena.service.MatchService;
@@ -50,6 +51,9 @@ public class MatchController {
             @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
+        if (request.matchMode() == MatchMode.MULTIPLAYER && principal == null) {
+            throw new UnauthorizedException("Sign in with an account to host a Friends Arena room. Guests can play against AI only.");
+        }
         Long userId = (principal != null) ? principal.getId() : null;
         String username = (principal != null)
                 ? principal.getUsername()
@@ -69,11 +73,15 @@ public class MatchController {
         Long userId = (principal != null) ? principal.getId() : null;
         String guestToken = resolveGuestToken(principal, null, guestIdHeader);
         MatchResponse base = matchService.getMatchById(id, userId, guestToken);
+        if (base.matchMode() == MatchMode.MULTIPLAYER && principal == null) {
+            throw new UnauthorizedException("Sign in with an account to access Friends Arena matches.");
+        }
         if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
             Long myPlayerId = matchService.resolveCallerPlayerId(id, userId, guestToken);
+            boolean myLocked = multiplayerGameManager.isMoveLockedByPlayer(base.roomCode(), myPlayerId);
             boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
-            if (oppLocked != base.opponentMoveLocked()) {
-                base = matchService.getMatchById(id, userId, guestToken, oppLocked);
+            if (myLocked != base.myMoveLocked() || oppLocked != base.opponentMoveLocked()) {
+                base = matchService.getMatchById(id, userId, guestToken, myLocked, oppLocked);
             }
         }
         return ResponseEntity.ok(base);
@@ -88,11 +96,15 @@ public class MatchController {
         Long userId = (principal != null) ? principal.getId() : null;
         String guestToken = resolveGuestToken(principal, null, guestIdHeader);
         MatchResponse base = matchService.getMatchByCode(roomCode, userId, guestToken);
+        if (base.matchMode() == MatchMode.MULTIPLAYER && principal == null) {
+            throw new UnauthorizedException("Sign in with an account to access Friends Arena matches.");
+        }
         if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
             Long myPlayerId = matchService.resolveCallerPlayerId(base.id(), userId, guestToken);
+            boolean myLocked = multiplayerGameManager.isMoveLockedByPlayer(base.roomCode(), myPlayerId);
             boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
-            if (oppLocked != base.opponentMoveLocked()) {
-                base = matchService.getMatchByCode(roomCode, userId, guestToken, oppLocked);
+            if (myLocked != base.myMoveLocked() || oppLocked != base.opponentMoveLocked()) {
+                base = matchService.getMatchByCode(roomCode, userId, guestToken, myLocked, oppLocked);
             }
         }
         return ResponseEntity.ok(base);
@@ -104,13 +116,13 @@ public class MatchController {
             @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = (principal != null) ? principal.getId() : null;
-        String username = (principal != null)
-                ? principal.getUsername()
-                : (request.playerName() != null && !request.playerName().isBlank() ? request.playerName().trim() : "Guest Challenger");
-        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+        }
+        Long userId = principal.getId();
+        String username = principal.getUsername();
 
-        MatchResponse response = matchService.joinMatch(request.roomCode(), userId, username, guestToken);
+        MatchResponse response = matchService.joinMatch(request.roomCode(), userId, username, null);
         // Notify host immediately in the waiting room over WebSocket
         MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), username + " joined the match!", broadcast);
@@ -123,12 +135,14 @@ public class MatchController {
             @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = (principal != null) ? principal.getId() : null;
-        String username = (principal != null) ? principal.getUsername() : "Guest Challenger";
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+        }
+        Long userId = principal.getId();
+        String username = principal.getUsername();
 
-        MatchResponse match = matchService.getMatchById(id, userId, guestToken);
-        MatchResponse response = matchService.joinMatch(match.roomCode(), userId, username, guestToken);
+        MatchResponse match = matchService.getMatchById(id, userId, null);
+        MatchResponse response = matchService.joinMatch(match.roomCode(), userId, username, null);
         MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), username + " joined the match!", broadcast);
         return ResponseEntity.ok(response);
@@ -141,9 +155,11 @@ public class MatchController {
             @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = (principal != null) ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse response = matchService.startMultiplayerMatch(id, userId, guestToken, hostBatsFirst);
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+        }
+        Long userId = principal.getId();
+        MatchResponse response = matchService.startMultiplayerMatch(id, userId, null, hostBatsFirst);
         // Broadcast match start so both players enter the live arena simultaneously
         MatchResponse broadcast = matchService.getMatchByCode(response.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(response.roomCode(), "Match started! Innings 1 is now LIVE!", broadcast);
@@ -162,7 +178,10 @@ public class MatchController {
         MatchResponse existing = matchService.getMatchById(id, userId, guestToken);
 
         if (existing.matchMode() == MatchMode.MULTIPLAYER) {
-            MatchResponse updated = multiplayerGameManager.submitMultiplayerMove(existing.roomCode(), userId, guestToken, request);
+            if (principal == null) {
+                throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+            }
+            MatchResponse updated = multiplayerGameManager.submitMultiplayerMove(existing.roomCode(), userId, null, request);
             InningsDto latestInn = updated.innings().stream()
                     .filter(i -> i.inningsNumber() == updated.currentInnings())
                     .findFirst()
@@ -210,6 +229,10 @@ public class MatchController {
     ) {
         Long userId = (principal != null) ? principal.getId() : null;
         String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        MatchResponse existing = matchService.getMatchById(id, userId, guestToken);
+        if (existing.matchMode() == MatchMode.MULTIPLAYER && principal == null) {
+            throw new UnauthorizedException("Sign in with an account to access Friends Arena matches.");
+        }
         MatchResponse completed = matchService.forfeitMatch(id, userId, guestToken);
         if (completed.matchMode() == MatchMode.MULTIPLAYER) {
             MatchResponse broadcast = matchService.getMatchByCode(completed.roomCode(), null, null);
@@ -221,25 +244,25 @@ public class MatchController {
     @PostMapping("/{id}/rematch/request")
     public ResponseEntity<Map<String, Object>> requestRematch(
             @PathVariable Long id,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = (principal != null) ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        return ResponseEntity.ok(multiplayerGameManager.requestRematch(id, userId, guestToken));
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+        }
+        return ResponseEntity.ok(multiplayerGameManager.requestRematch(id, principal.getId(), null));
     }
 
     @PostMapping("/{id}/rematch/respond")
     public ResponseEntity<Map<String, Object>> respondRematch(
             @PathVariable Long id,
             @RequestBody Map<String, Boolean> body,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = (principal != null) ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena.");
+        }
         boolean accept = body != null && Boolean.TRUE.equals(body.get("accept"));
-        return ResponseEntity.ok(multiplayerGameManager.respondRematch(id, userId, guestToken, accept));
+        return ResponseEntity.ok(multiplayerGameManager.respondRematch(id, principal.getId(), null, accept));
     }
 
     @GetMapping("/{id}/scorecard")

@@ -15,11 +15,35 @@ export default function SettingsPage() {
   const [oauthLoading, setOauthLoading] = useState(false);
   const [emailNotifs, setEmailNotifs] = useState(user?.emailNotificationsEnabled !== false);
   const [accountMsg, setAccountMsg] = useState({ type: '', text: '' });
+  const [emailStatus, setEmailStatus] = useState(null);
+  const [testingEmail, setTestingEmail] = useState(false);
 
   const loadAccountSettings = () => {
     if (!isAuthenticated) return;
     api.getLinkedAccounts().then((d) => { if (d) setLinked(d); }).catch(() => {});
     api.getOAuthProviders().then((p) => { if (p) setProviderStatus(p); }).catch(() => {});
+    api.getEmailStatus().then((s) => { if (s) setEmailStatus(s); }).catch(() => {});
+  };
+
+  const handleSendTestEmail = async () => {
+    setTestingEmail(true);
+    setAccountMsg({ type: '', text: '' });
+    try {
+      const res = await api.sendTestEmail();
+      if (res?.sent) {
+        setAccountMsg({ type: 'ok', text: `Test email delivered to ${res.recipient} via ${res.provider?.toUpperCase()}!` });
+      } else {
+        setAccountMsg({
+          type: 'err',
+          text: `Email test ${res?.status || 'FAILED'} (${res?.provider?.toUpperCase() || 'UNKNOWN'}): ${res?.errorMessage || 'Check email provider settings in Render.'}`,
+        });
+      }
+      api.getEmailStatus().then((s) => { if (s) setEmailStatus(s); }).catch(() => {});
+    } catch (err) {
+      setAccountMsg({ type: 'err', text: err.message || 'Could not send test email.' });
+    } finally {
+      setTestingEmail(false);
+    }
   };
 
   useEffect(() => {
@@ -170,7 +194,7 @@ export default function SettingsPage() {
               <Bell className="w-5 h-5 text-[#FF7A1A]" />
               <div>
                 <div className="text-sm font-bold text-white">Email Notifications</div>
-                <div className="text-[11px] text-slate-400">Receive emails for friend requests and match invitations.</div>
+                <div className="text-[11px] text-slate-400">Receive emails for sign-ins, friend requests, and match invitations.</div>
               </div>
             </div>
             <button
@@ -180,6 +204,38 @@ export default function SettingsPage() {
             >
               {emailNotifs ? 'ON' : 'OFF'}
             </button>
+          </div>
+
+          <div className="rounded-2xl p-3.5 neu-inset space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-bold text-white">Email Delivery Diagnostics</div>
+                <div className="text-[11px] text-slate-400">
+                  Provider: <strong className="text-[#00CFEA] uppercase">{emailStatus?.provider || 'loading...'}</strong>
+                  {emailStatus?.from && <> · From: <span className="text-slate-300">{emailStatus.from}</span></>}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={testingEmail}
+                onClick={handleSendTestEmail}
+                className="neu-btn px-3.5 py-1.5 rounded-xl font-bold text-[#FF9D42] cursor-pointer disabled:opacity-60"
+              >
+                {testingEmail ? 'Sending...' : 'Send Test Email'}
+              </button>
+            </div>
+            {emailStatus?.recentEvents?.[0] && (
+              <div className="text-[11px] text-slate-400 pt-1 border-t border-white/10">
+                Latest: <strong className="text-white">{emailStatus.recentEvents[0].templateType}</strong>
+                {' · '}
+                <strong className={emailStatus.recentEvents[0].status === 'SENT' ? 'text-[#00CFEA]' : 'text-red-400'}>
+                  {emailStatus.recentEvents[0].status}
+                </strong>
+                {emailStatus.recentEvents[0].errorMessage && (
+                  <span className="block text-red-300 mt-0.5 break-words">{emailStatus.recentEvents[0].errorMessage}</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

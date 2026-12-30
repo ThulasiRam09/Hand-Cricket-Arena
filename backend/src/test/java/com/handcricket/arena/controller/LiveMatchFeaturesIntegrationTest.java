@@ -119,19 +119,22 @@ class LiveMatchFeaturesIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalRuns").value(0))
                 .andExpect(jsonPath("$.matchState.innings[0].deliveries.length()").value(0))
+                .andExpect(jsonPath("$.matchState.myMoveLocked").value(true))
                 .andExpect(jsonPath("$.matchState.opponentMoveLocked").value(false));
 
-        // GET /api/matches/{id} tells Player 2 opponentMoveLocked=true (while keeping 7 secret!)
+        // GET /api/matches/{id} tells Player 2 myMoveLocked=false & opponentMoveLocked=true (while keeping 7 secret!)
         mockMvc.perform(get("/api/matches/" + matchId)
                         .header("Authorization", "Bearer " + loserToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myMoveLocked").value(false))
                 .andExpect(jsonPath("$.opponentMoveLocked").value(true))
                 .andExpect(jsonPath("$.innings[0].deliveries.length()").value(0));
 
-        // GET /api/matches/{id} tells Player 1 opponentMoveLocked=false
+        // GET /api/matches/{id} tells Player 1 myMoveLocked=true & opponentMoveLocked=false
         mockMvc.perform(get("/api/matches/" + matchId)
                         .header("Authorization", "Bearer " + winnerToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myMoveLocked").value(true))
                 .andExpect(jsonPath("$.opponentMoveLocked").value(false));
 
         // Duplicate submission from same player is ignored safely

@@ -4,10 +4,10 @@ import { gameSocket } from '../services/websocket';
 
 /**
  * Real WebRTC peer-to-peer voice chat hook.
- * Signaling (offer, answer, ICE candidates, mute/join/leave) runs over Spring STOMP.
+ * Signaling (offer, answer, ICE candidates, mute/join/join-ack/leave) runs over Spring STOMP.
  * Audio flows directly peer-to-peer via RTCPeerConnection (never through REST or STOMP).
  */
-export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
+export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true, socketConnected = true) {
   const [joined, setJoined] = useState(false);
   const [muted, setMuted] = useState(false);
   const [micEnabled, setMicEnabled] = useState(true);
@@ -23,27 +23,61 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const audioCtxRef = useRef(null);
   const speakingTimerRef = useRef(null);
+  const remoteSpeakingTimerRef = useRef(null);
+  const joinRetryTimerRef = useRef(null);
   const unsubRef = useRef(null);
   const joinedRef = useRef(false);
   const myPlayerIdRef = useRef(myPlayerId);
+  const pendingIceRef = useRef([]);
+  const participantsRef = useRef([]);
 
   useEffect(() => {
     myPlayerIdRef.current = myPlayerId;
   }, [myPlayerId]);
 
   useEffect(() => {
+    participantsRef.current = participants;
+  }, [participants]);
+
+  useEffect(() => {
     if (remoteAudioRef.current) {
       remoteAudioRef.current.volume = volume;
+      if (remoteStreamRef.current && remoteAudioRef.current.srcObject !== remoteStreamRef.current) {
+        remoteAudioRef.current.srcObject = remoteStreamRef.current;
+        remoteAudioRef.current.play().catch(() => {});
+      }
     }
-  }, [volume]);
+  }, [volume, joined]);
+
+  const flushPendingIce = useCallback(async (pc) => {
+    if (!pc || !pc.remoteDescription || pendingIceRef.current.length === 0) return;
+    const queued = [...pendingIceRef.current];
+    pendingIceRef.current = [];
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        console.warn('Queued ICE candidate skipped:', err?.message);
+      }
+    }
+  }, []);
 
   const cleanupPeer = useCallback(() => {
     if (speakingTimerRef.current) {
       clearInterval(speakingTimerRef.current);
       speakingTimerRef.current = null;
+    }
+    if (remoteSpeakingTimerRef.current) {
+      clearInterval(remoteSpeakingTimerRef.current);
+      remoteSpeakingTimerRef.current = null;
+    }
+    if (joinRetryTimerRef.current) {
+      clearTimeout(joinRetryTimerRef.current);
+      joinRetryTimerRef.current = null;
     }
     if (audioCtxRef.current) {
       try { audioCtxRef.current.close(); } catch (_) {}
@@ -57,6 +91,8 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
     }
+    remoteStreamRef.current = null;
+    pendingIceRef.current = [];
     if (remoteAudioRef.current) {
       remoteAudioRef.current.srcObject = null;
     }
@@ -72,6 +108,7 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
       if (!AudioCtx) return;
       if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
       const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -91,12 +128,19 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
       if (isLocal) {
         if (speakingTimerRef.current) clearInterval(speakingTimerRef.current);
         speakingTimerRef.current = id;
+      } else {
+        if (remoteSpeakingTimerRef.current) clearInterval(remoteSpeakingTimerRef.current);
+        remoteSpeakingTimerRef.current = id;
       }
     } catch (_) {}
   }, []);
 
   const createPeerConnection = useCallback(async () => {
-    let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch (_) {}
+      pcRef.current = null;
+    }
+    let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
     try {
       const cfg = await api.getIceServers();
       if (Array.isArray(cfg?.iceServers) && cfg.iceServers.length > 0) {
@@ -124,9 +168,13 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
 
     pc.ontrack = (evt) => {
       const [remoteStream] = evt.streams;
-      if (remoteAudioRef.current && remoteStream) {
-        remoteAudioRef.current.srcObject = remoteStream;
-        remoteAudioRef.current.play().catch(() => {});
+      if (remoteStream) {
+        remoteStreamRef.current = remoteStream;
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.srcObject = remoteStream;
+          remoteAudioRef.current.volume = volume;
+          remoteAudioRef.current.play().catch(() => {});
+        }
         setupSpeakingDetector(remoteStream, false);
       }
     };
@@ -144,47 +192,82 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
 
     pcRef.current = pc;
     return pc;
-  }, [roomCode, setupSpeakingDetector]);
+  }, [roomCode, volume, setupSpeakingDetector]);
+
+  const sendOfferToPeer = useCallback(async () => {
+    let pc = pcRef.current;
+    if (!pc) pc = await createPeerConnection();
+    if (pc.signalingState !== 'stable') return;
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    gameSocket.sendVoiceSignal(roomCode, { type: 'offer', sdp: offer });
+  }, [createPeerConnection, roomCode]);
 
   const handleSignal = useCallback(async (signal) => {
     if (!signal || !joinedRef.current) return;
     if (myPlayerIdRef.current && signal.senderPlayerId === myPlayerIdRef.current) return;
 
     const senderName = signal.senderName || 'Opponent';
+    const addRemoteParticipant = () => {
+      setParticipants((prev) => {
+        const exists = prev.some((p) => p.id === signal.senderPlayerId);
+        return exists ? prev : [...prev, { id: signal.senderPlayerId, name: senderName }];
+      });
+    };
 
     try {
       if (signal.type === 'join') {
-        setParticipants((prev) => {
-          const exists = prev.some((p) => p.id === signal.senderPlayerId);
-          return exists ? prev : [...prev, { id: signal.senderPlayerId, name: senderName }];
-        });
+        addRemoteParticipant();
         if (!pcRef.current) await createPeerConnection();
-        // Deterministic glare prevention: higher playerId creates offer on join
-        if (!myPlayerIdRef.current || myPlayerIdRef.current > signal.senderPlayerId) {
-          const offer = await pcRef.current.createOffer();
-          await pcRef.current.setLocalDescription(offer);
-          gameSocket.sendVoiceSignal(roomCode, { type: 'offer', sdp: offer });
+        const myId = myPlayerIdRef.current;
+        if (myId && signal.senderPlayerId && Number(myId) > Number(signal.senderPlayerId)) {
+          await sendOfferToPeer();
+        } else {
+          // Let the higher-ID peer create the offer so neither side deadlocks
+          gameSocket.sendVoiceSignal(roomCode, { type: 'join-ack' });
+        }
+      } else if (signal.type === 'join-ack') {
+        addRemoteParticipant();
+        if (!pcRef.current) await createPeerConnection();
+        const myId = myPlayerIdRef.current;
+        if (
+          myId &&
+          signal.senderPlayerId &&
+          Number(myId) > Number(signal.senderPlayerId) &&
+          pcRef.current?.signalingState === 'stable' &&
+          pcRef.current?.connectionState !== 'connected'
+        ) {
+          await sendOfferToPeer();
         }
       } else if (signal.type === 'offer') {
-        if (!pcRef.current) await createPeerConnection();
+        addRemoteParticipant();
+        if (!pcRef.current || pcRef.current.signalingState !== 'stable') {
+          await createPeerConnection();
+        }
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        await flushPendingIce(pcRef.current);
         const answer = await pcRef.current.createAnswer();
         await pcRef.current.setLocalDescription(answer);
         gameSocket.sendVoiceSignal(roomCode, { type: 'answer', sdp: answer });
-        setParticipants((prev) => {
-          const exists = prev.some((p) => p.id === signal.senderPlayerId);
-          return exists ? prev : [...prev, { id: signal.senderPlayerId, name: senderName }];
-        });
-      } else if (signal.type === 'answer' && pcRef.current) {
-        await pcRef.current.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-      } else if (signal.type === 'ice-candidate' && pcRef.current && signal.candidate) {
-        await pcRef.current.addIceCandidate(new RTCIceCandidate(signal.candidate));
+      } else if (signal.type === 'answer') {
+        if (pcRef.current && pcRef.current.signalingState === 'have-local-offer') {
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          await flushPendingIce(pcRef.current);
+        }
+      } else if (signal.type === 'ice-candidate' && signal.candidate) {
+        if (!pcRef.current || !pcRef.current.remoteDescription) {
+          pendingIceRef.current.push(signal.candidate);
+        } else {
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(signal.candidate));
+        }
       } else if (signal.type === 'mute-state') {
         setRemoteMuted(Boolean(signal.muted));
       } else if (signal.type === 'leave') {
         setParticipants((prev) => prev.filter((p) => p.id !== signal.senderPlayerId));
         setRemoteSpeaking(false);
         setConnectionState('disconnected');
+        pendingIceRef.current = [];
+        remoteStreamRef.current = null;
         if (pcRef.current) {
           try { pcRef.current.close(); } catch (_) {}
           pcRef.current = null;
@@ -193,7 +276,15 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
     } catch (err) {
       console.warn('WebRTC signaling error:', err?.message);
     }
-  }, [createPeerConnection, roomCode]);
+  }, [createPeerConnection, flushPendingIce, roomCode, sendOfferToPeer]);
+
+  // Re-announce presence whenever STOMP connects/reconnects while in voice
+  useEffect(() => {
+    if (!joinedRef.current || !socketConnected || !roomCode) return;
+    if (unsubRef.current) unsubRef.current();
+    unsubRef.current = gameSocket.subscribeVoice(roomCode, handleSignal);
+    gameSocket.sendVoiceSignal(roomCode, { type: 'join' });
+  }, [socketConnected, roomCode, handleSignal]);
 
   const joinVoice = useCallback(async () => {
     if (!enabled || !roomCode) return;
@@ -225,6 +316,13 @@ export function useVoiceChat(roomCode, myPlayerId, myName, enabled = true) {
       setParticipants([{ id: myPlayerIdRef.current || 'me', name: myName || 'You', isSelf: true }]);
 
       gameSocket.sendVoiceSignal(roomCode, { type: 'join' });
+
+      if (joinRetryTimerRef.current) clearTimeout(joinRetryTimerRef.current);
+      joinRetryTimerRef.current = setTimeout(() => {
+        if (joinedRef.current && participantsRef.current.length < 2) {
+          gameSocket.sendVoiceSignal(roomCode, { type: 'join' });
+        }
+      }, 1500);
     } catch (err) {
       setPermissionStatus('denied');
       setConnectionState('failed');

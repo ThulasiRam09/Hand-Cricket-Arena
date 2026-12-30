@@ -226,56 +226,43 @@ class MatchControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("Guest players can host, join, play simultaneous moves, and forfeit multiplayer rooms")
-    void testGuestMultiplayerPlaythrough() throws Exception {
-        CreateMatchRequest createReq = new CreateMatchRequest(
+    @DisplayName("Guest players are blocked from Friends Arena multiplayer but can still play against AI")
+    void testGuestRejectedFromMultiplayerAllowedAgainstComputer() throws Exception {
+        // Guest cannot host via /api/rooms
+        CreateMatchRequest mpReq = new CreateMatchRequest(
                 MatchMode.MULTIPLAYER, FormatType.WICKETS, null, 1, true, null, "GuestHost", "guest-host-1"
         );
-        MvcResult roomResult = mockMvc.perform(post("/api/matches")
+        mockMvc.perform(post("/api/rooms")
                         .header("X-Guest-Id", "guest-host-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.players[0].playerName").value("GuestHost"))
-                .andReturn();
-        MatchResponse room = objectMapper.readValue(roomResult.getResponse().getContentAsString(), MatchResponse.class);
+                        .content(objectMapper.writeValueAsString(mpReq)))
+                .andExpect(status().isUnauthorized());
 
-        // Second guest joins with their own name and device token
-        JoinMatchRequest joinReq = new JoinMatchRequest(room.roomCode(), "GuestChallenger", "guest-p2-2");
+        // Guest cannot host multiplayer via /api/matches
+        mockMvc.perform(post("/api/matches")
+                        .header("X-Guest-Id", "guest-host-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mpReq)))
+                .andExpect(status().isUnauthorized());
+
+        // Guest cannot join a multiplayer room
+        JoinMatchRequest joinReq = new JoinMatchRequest("HCA-TEST1", "GuestChallenger", "guest-p2-2");
         mockMvc.perform(post("/api/matches/join")
                         .header("X-Guest-Id", "guest-p2-2")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(joinReq)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("READY"))
-                .andExpect(jsonPath("$.players[1].playerName").value("GuestChallenger"));
+                .andExpect(status().isUnauthorized());
 
-        // Host starts match
-        mockMvc.perform(post("/api/matches/" + room.id() + "/start?hostBatsFirst=true")
-                        .header("X-Guest-Id", "guest-host-1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-
-        // Both guests submit matching number 6 -> Wicket -> Innings 2 transition!
-        mockMvc.perform(post("/api/matches/" + room.id() + "/move")
-                        .header("X-Guest-Id", "guest-host-1")
+        // Guest CAN still play against Computer AI
+        CreateMatchRequest aiReq = new CreateMatchRequest(
+                MatchMode.COMPUTER, FormatType.OVERS, 1, 3, true, "BEGINNER", "GuestAI", "guest-ai-1"
+        );
+        mockMvc.perform(post("/api/matches")
+                        .header("X-Guest-Id", "guest-ai-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new MoveRequest(6, 1, "guest-host-1"))))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/matches/" + room.id() + "/move")
-                        .header("X-Guest-Id", "guest-p2-2")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new MoveRequest(6, 1, "guest-p2-2"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.matchState.currentInnings").value(2));
-
-        // Guest forfeits -> match completes and awards opponent win
-        mockMvc.perform(post("/api/matches/" + room.id() + "/forfeit")
-                        .header("X-Guest-Id", "guest-host-1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COMPLETED"))
-                .andExpect(jsonPath("$.winnerName").value("GuestChallenger"));
+                        .content(objectMapper.writeValueAsString(aiReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.matchMode").value("COMPUTER"));
     }
 
     @Test

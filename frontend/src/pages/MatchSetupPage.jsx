@@ -31,6 +31,10 @@ export default function MatchSetupPage() {
 
   const handleStartFlow = () => {
     sound.playClick();
+    if (mode === 'MULTIPLAYER' && !isAuthenticated) {
+      navigate('/login?next=%2Fsetup%3Fmode%3DMULTIPLAYER&reason=friends_auth_required');
+      return;
+    }
     if (!isAuthenticated && !isGuest) {
       setAuthModalOpen(true);
       return;
@@ -138,6 +142,11 @@ export default function MatchSetupPage() {
               <span>Online Friend</span>
             </button>
           </div>
+          {mode === 'MULTIPLAYER' && !isAuthenticated && (
+            <div className="mt-3 p-3 rounded-xl bg-[#FF7A1A]/12 border border-[#FF7A1A]/45 text-xs text-[#FF9D42] font-semibold">
+              Hosting a Friends Arena room requires signing in with Google or Email. Guest accounts can play against Computer AI only.
+            </div>
+          )}
         </div>
 
         {/* Format Selector: Overs vs Wickets */}

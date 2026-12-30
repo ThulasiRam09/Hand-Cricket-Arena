@@ -138,7 +138,7 @@ public class MultiplayerGameManager {
             if (session.pendingMoves.containsKey(playerKey)) {
                 log.info("Player {} (matchPlayerId={}) already locked move for ball {} in room {}",
                         player.getPlayerName(), playerKey, expectedDelivery, normalizedCode);
-                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, false);
+                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, true, false, null, null);
             }
 
             // Record secret move privately — never exposed until both players submit
@@ -146,15 +146,17 @@ public class MultiplayerGameManager {
 
             if (session.pendingMoves.size() < 2) {
                 long seq = session.eventSequence.incrementAndGet();
-                MatchResponse currentMatchState = matchMapper.toMatchResponse(match, null, null, true);
+                boolean isBatter = currentInnings.getBattingPlayer() != null && playerKey.equals(currentInnings.getBattingPlayer().getId());
+                String roleWord = isBatter ? "batting" : "bowling";
+                MatchResponse currentMatchState = matchMapper.toMatchResponse(match, null, null, false, true, null, null);
                 WsGameEvent event = WsGameEvent.moveLocked(
                         normalizedCode,
-                        player.getPlayerName() + " has locked in their number!",
+                        player.getPlayerName() + " has locked their " + roleWord + " number!",
                         currentMatchState,
                         playerKey
                 ).withSequenceAndDetails(seq, null, null, null);
                 messagingTemplate.convertAndSend("/topic/match/" + normalizedCode, event);
-                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, false);
+                return matchMapper.toMatchResponse(match, userId, effectiveGuestToken, true, false, null, null);
             }
 
             return resolveSimultaneousMoves(match, session, userId, effectiveGuestToken);

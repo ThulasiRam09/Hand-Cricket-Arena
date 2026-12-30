@@ -81,25 +81,52 @@ export default function LiveMatchPage() {
   const myPlayerIdRef = useRef(null);
   const lastEventSeqRef = useRef(0);
   const seenOversRef = useRef(new Set());
+  const socialTabRef = useRef('NONE');
+  const socialInitializedRef = useRef(false);
+  const prevOpponentLockedRef = useRef(false);
+  const syncTickRef = useRef(0);
+
+  const savedPlayerId = match?.id ? getSavedMatchPlayerId(match.id) : null;
+  const myPlayer = (savedPlayerId && match?.players?.find((p) => p.id === savedPlayerId))
+    || (user?.id && match?.players?.find((p) => p.userId === user.id))
+    || (match?.matchMode === 'COMPUTER' && match?.players?.find((p) => !p.isComputer))
+    || null;
+  const myPlayerId = myPlayer?.id ?? savedPlayerId ?? null;
+  const oppPlayer = match?.players?.find((p) => p.id !== myPlayer?.id) || null;
 
   useEffect(() => {
     matchRef.current = match;
-    if (match) {
-      const savedId = getSavedMatchPlayerId(match.id);
-      const matched = (savedId && match.players?.find((p) => p.id === savedId))
-        || (user?.id && match.players?.find((p) => p.userId === user.id))
-        || (match.matchMode === 'COMPUTER' && match.players?.find((p) => !p.isComputer))
-        || null;
-      myPlayerIdRef.current = matched?.id ?? savedId ?? null;
+    myPlayerIdRef.current = myPlayerId;
+  }, [match, myPlayerId]);
+
+  useEffect(() => {
+    socialTabRef.current = socialTab;
+  }, [socialTab]);
+
+  useEffect(() => {
+    if (match?.matchMode === 'MULTIPLAYER' && !socialInitializedRef.current) {
+      socialInitializedRef.current = true;
+      setSocialTab('CHAT');
+      setUnreadChat(0);
     }
-  }, [match, user?.id]);
+  }, [match?.matchMode]);
+
+  const applyOpponentLocked = useCallback((nextLocked) => {
+    const boolVal = Boolean(nextLocked);
+    if (boolVal && !prevOpponentLockedRef.current) {
+      sound.playClick();
+    }
+    prevOpponentLockedRef.current = boolVal;
+    setOpponentLocked(boolVal);
+  }, []);
 
   const myDisplayName = user?.displayName || user?.username || 'Player';
   const voice = useVoiceChat(
     match?.matchMode === 'MULTIPLAYER' ? match?.roomCode : null,
-    myPlayerIdRef.current,
+    myPlayerId,
     myDisplayName,
-    match?.matchMode === 'MULTIPLAYER' && match?.voiceChatEnabled !== false
+    match?.matchMode === 'MULTIPLAYER' && match?.voiceChatEnabled !== false,
+    connected
   );
 
   // Register active match with global MatchGuard so Navbar links open ExitMatchModal
@@ -153,7 +180,12 @@ export default function LiveMatchPage() {
     try {
       const data = await api.getMatch(matchId);
       setMatch(data);
-      setOpponentLocked(Boolean(data?.opponentMoveLocked));
+      if (data?.matchMode === 'MULTIPLAYER') {
+        setMoveLocked(Boolean(data?.myMoveLocked));
+        applyOpponentLocked(data?.opponentMoveLocked);
+      } else {
+        applyOpponentLocked(false);
+      }
       const recentDel = getMostRecentDelivery(data);
       if (recentDel) {
         setLatestDelivery(recentDel);
@@ -168,7 +200,7 @@ export default function LiveMatchPage() {
     } finally {
       setLoading(false);
     }
-  }, [matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
+  }, [matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, applyOpponentLocked]);
 
   useEffect(() => {
     lastEventSeqRef.current = 0;
@@ -252,14 +284,16 @@ export default function LiveMatchPage() {
         }
 
         if (event.type === 'MOVE_LOCKED') {
-          if (!event.actorPlayerId || event.actorPlayerId !== myPlayerIdRef.current) {
-            setOpponentLocked(true);
+          if (event.actorPlayerId && event.actorPlayerId === myPlayerIdRef.current) {
+            setMoveLocked(true);
+          } else {
+            applyOpponentLocked(true);
           }
           setLatestAlertMessage(event.message);
         } else if (event.type === 'DELIVERY_RESOLVED') {
           setMoveLocked(false);
           setMyLockedNumber(null);
-          setOpponentLocked(false);
+          applyOpponentLocked(false);
           setSubmitting(false);
           setError('');
           applyResolvedDelivery(event);
@@ -268,7 +302,7 @@ export default function LiveMatchPage() {
           sound.playCheer();
           setMoveLocked(false);
           setMyLockedNumber(null);
-          setOpponentLocked(false);
+          applyOpponentLocked(false);
           setSubmitting(false);
           setError('');
           applyResolvedDelivery(event);
@@ -278,7 +312,7 @@ export default function LiveMatchPage() {
           sound.playCheer();
           setMoveLocked(false);
           setMyLockedNumber(null);
-          setOpponentLocked(false);
+          applyOpponentLocked(false);
           setSubmitting(false);
           applyResolvedDelivery(event);
           if (event.matchState) {
@@ -314,9 +348,9 @@ export default function LiveMatchPage() {
       }
       setChatMessages((prev) => {
         if (msg?.id && prev.some((m) => m.id === msg.id)) return prev;
+        if (socialTabRef.current !== 'CHAT') setUnreadChat((u) => u + 1);
         return [...prev.slice(-99), msg];
       });
-      if (socialTab !== 'CHAT') setUnreadChat((u) => u + 1);
     });
 
     return () => {
@@ -326,10 +360,11 @@ export default function LiveMatchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match?.roomCode, match?.matchMode, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch]);
 
-  // Continuous safety-net HTTP sync in multiplayer (keeps opponentLocked + resolved balls in sync even if a WS frame drops)
+  // Continuous safety-net HTTP sync in multiplayer (keeps myMoveLocked, opponentLocked, deliveries & chat in sync)
   useEffect(() => {
     if (match?.matchMode !== 'MULTIPLAYER' || match?.status !== 'IN_PROGRESS') return undefined;
     const timer = setInterval(async () => {
+      syncTickRef.current += 1;
       try {
         const prev = matchRef.current;
         const fresh = await api.getMatch(matchId);
@@ -337,9 +372,9 @@ export default function LiveMatchPage() {
         const prevTotal = countTotalDeliveries(prev);
         const freshTotal = countTotalDeliveries(fresh);
         if (fresh.status === 'COMPLETED' || fresh.currentInnings !== prev?.currentInnings || freshTotal > prevTotal) {
-          setMoveLocked(false);
-          setMyLockedNumber(null);
-          setOpponentLocked(Boolean(fresh.opponentMoveLocked));
+          setMoveLocked(Boolean(fresh.myMoveLocked));
+          if (!fresh.myMoveLocked) setMyLockedNumber(null);
+          applyOpponentLocked(fresh.opponentMoveLocked);
           setSubmitting(false);
           setError('');
           setMatch(fresh);
@@ -356,30 +391,43 @@ export default function LiveMatchPage() {
             navigate(`/match/${matchId}/result`);
           }
         } else {
-          setOpponentLocked(Boolean(fresh.opponentMoveLocked));
+          setMoveLocked(Boolean(fresh.myMoveLocked));
+          applyOpponentLocked(fresh.opponentMoveLocked);
         }
       } catch (_) {}
-    }, 2000);
+
+      if (match?.roomCode && syncTickRef.current % 2 === 0) {
+        try {
+          const msgs = await api.getRoomChat(match.roomCode);
+          if (Array.isArray(msgs)) {
+            setChatMessages((prev) => {
+              const seen = new Set(prev.map((m) => m.id).filter(Boolean));
+              const added = msgs.filter((m) => m.id && !seen.has(m.id));
+              if (added.length === 0) return prev;
+              if (socialTabRef.current !== 'CHAT') setUnreadChat((u) => u + added.length);
+              return [...prev, ...added].slice(-100);
+            });
+          }
+        } catch (_) {}
+      }
+    }, 1500);
     return () => clearInterval(timer);
-  }, [match?.matchMode, match?.status, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce]);
+  }, [match?.matchMode, match?.status, match?.roomCode, matchId, navigate, saveGuestMatchIfFinished, clearActiveMatch, showOverOnce, applyOpponentLocked]);
 
   const handleSendChat = async (text) => {
     if (!match?.roomCode) return;
     setChatError('');
-    const sent = gameSocket.sendChatMessage(match.roomCode, text);
-    if (!sent) {
-      try {
-        const msg = await api.sendRoomChat(match.roomCode, text);
-        if (msg) {
-          setChatMessages((prev) => {
-            if (msg.id && prev.some((m) => m.id === msg.id)) return prev;
-            return [...prev.slice(-99), msg];
-          });
-        }
-      } catch (err) {
-        setChatError(err.message || 'Could not send message right now.');
-        setTimeout(() => setChatError(''), 3000);
+    try {
+      const msg = await api.sendRoomChat(match.roomCode, text);
+      if (msg) {
+        setChatMessages((prev) => {
+          if (msg.id && prev.some((m) => m.id === msg.id)) return prev;
+          return [...prev.slice(-99), msg];
+        });
       }
+    } catch (err) {
+      setChatError(err.message || 'Could not send message right now.');
+      setTimeout(() => setChatError(''), 3000);
     }
   };
 
@@ -532,13 +580,6 @@ export default function LiveMatchPage() {
   const currentInnings = match?.innings?.find((i) => i.inningsNumber === match?.currentInnings) || {};
   const deliveries = currentInnings?.deliveries || [];
 
-  const savedPlayerId = match?.id ? getSavedMatchPlayerId(match.id) : null;
-  const myPlayer = (savedPlayerId && match?.players?.find((p) => p.id === savedPlayerId))
-    || (user?.id && match?.players?.find((p) => p.userId === user.id))
-    || (match?.matchMode === 'COMPUTER' && match?.players?.find((p) => !p.isComputer))
-    || null;
-  const oppPlayer = match?.players?.find((p) => p.id !== myPlayer?.id) || null;
-
   let effectiveRole = match?.userBattingOrBowling || 'BATTING';
   if (myPlayer && currentInnings) {
     if (currentInnings.battingPlayerId === myPlayer.id) effectiveRole = 'BATTING';
@@ -638,6 +679,8 @@ export default function LiveMatchPage() {
               myLockedNumber={myLockedNumber}
               opponentLocked={opponentLocked}
               submitting={submitting}
+              myName={myPlayer?.playerName || myDisplayName}
+              opponentName={oppPlayer?.playerName || 'Opponent'}
             />
 
             {isSpectator && (
@@ -702,7 +745,15 @@ export default function LiveMatchPage() {
                   }`}
                 >
                   <Radio className="w-3.5 h-3.5" />
-                  <span>{isMultiplayer && voice.inVoice ? 'Voice: Connected' : 'Voice'}</span>
+                  <span>
+                    {isMultiplayer && voice.joined
+                      ? voice.connectionState === 'connected'
+                        ? 'Voice · Connected'
+                        : voice.connectionState === 'connecting'
+                          ? 'Voice · Connecting'
+                          : 'Voice · Active'
+                      : 'Voice'}
+                  </span>
                 </button>
               </div>
 
@@ -713,6 +764,7 @@ export default function LiveMatchPage() {
                     onSend={handleSendChat}
                     connected={connected}
                     myName={myDisplayName}
+                    myUserId={user?.id ?? null}
                     collapsed={false}
                     onToggleCollapse={() => setSocialTab('NONE')}
                     unreadCount={unreadChat}
@@ -738,6 +790,9 @@ export default function LiveMatchPage() {
           </div>
         </div>
       </div>
+
+      {/* Persistent hidden remote audio element so voice stays active across tab switches */}
+      <audio ref={voice.remoteAudioRef} autoPlay playsInline className="hidden" />
 
       <FloatingEmojiOverlay reactions={activeReactions} />
       <MilestoneCelebration milestone={latestMilestone} matchId={match?.id} />

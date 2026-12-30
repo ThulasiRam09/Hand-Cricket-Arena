@@ -133,17 +133,29 @@ public class MatchMapper {
     }
 
     public MatchResponse toMatchResponse(Match match, Long currentUserId, boolean opponentMoveLocked) {
-        return toMatchResponse(match, currentUserId, null, opponentMoveLocked, null, null);
+        return toMatchResponse(match, currentUserId, null, false, opponentMoveLocked, null, null);
     }
 
     public MatchResponse toMatchResponse(Match match, Long currentUserId, String guestToken, boolean opponentMoveLocked) {
-        return toMatchResponse(match, currentUserId, guestToken, opponentMoveLocked, null, null);
+        return toMatchResponse(match, currentUserId, guestToken, false, opponentMoveLocked, null, null);
     }
 
     public MatchResponse toMatchResponse(
             Match match,
             Long currentUserId,
             String guestToken,
+            boolean opponentMoveLocked,
+            MilestoneDto latestMilestoneOverride,
+            OverSummaryDto completedOverOverride
+    ) {
+        return toMatchResponse(match, currentUserId, guestToken, false, opponentMoveLocked, latestMilestoneOverride, completedOverOverride);
+    }
+
+    public MatchResponse toMatchResponse(
+            Match match,
+            Long currentUserId,
+            String guestToken,
+            boolean myMoveLocked,
             boolean opponentMoveLocked,
             MilestoneDto latestMilestoneOverride,
             OverSummaryDto completedOverOverride
@@ -263,6 +275,7 @@ public class MatchMapper {
                 inningsDtos,
                 role,
                 canSubmit,
+                myMoveLocked,
                 opponentMoveLocked,
                 targetRuns,
                 runsNeeded,

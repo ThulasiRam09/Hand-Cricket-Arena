@@ -123,6 +123,17 @@ class OAuthAndEmailVerificationIntegrationTest {
                 .andExpect(jsonPath("$.from").isNotEmpty())
                 .andExpect(jsonPath("$.recentEvents[0].templateType").exists());
 
+        // /api/auth/email-test requires auth and returns structured delivery status
+        mockMvc.perform(post("/api/auth/email-test"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/email-test")
+                        .header("Authorization", "Bearer " + auth.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider").value("none"))
+                .andExpect(jsonPath("$.from").isNotEmpty())
+                .andExpect(jsonPath("$.status").isNotEmpty());
+
         // Email delivery events logged without leaking raw token
         assertFalse(deliveryEventRepository.findByRecipientEmailOrderByCreatedAtDesc(email).isEmpty());
     }

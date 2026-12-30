@@ -39,6 +39,9 @@ export default function LoginPage() {
   useEffect(() => {
     const oauthErr = params.get('oauthError');
     if (oauthErr) setError(getOAuthErrorMessage(oauthErr));
+    if (params.get('reason') === 'friends_auth_required') {
+      setNotice('Sign in with Google or Email to play in Friends Arena. Guest accounts are limited to AI Arena.');
+    }
     api.getOAuthProviders().then((p) => { if (p) setProviders(p); }).catch(() => {});
   }, [params]);
 

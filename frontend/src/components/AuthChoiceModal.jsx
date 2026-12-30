@@ -171,52 +171,60 @@ export default function AuthChoiceModal({ isOpen, onClose, onProceed, targetMode
             </div>
           </div>
 
-          {/* DIVIDER */}
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-slate-700/60"></div>
-            <span className="flex-shrink mx-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">OR</span>
-            <div className="flex-grow border-t border-slate-700/60"></div>
-          </div>
-
-          {/* OPTION 2: PLAY AS GUEST */}
-          <form
-            onSubmit={handleGuestSubmit}
-            className="rounded-2xl p-4 bg-[#FF7A1A]/10 border border-[#FF7A1A]/35 relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-white flex items-center space-x-1.5">
-                <Smartphone className="w-4 h-4 text-[#FF7A1A]" />
-                <span>Option 2: Play as Guest</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF7A1A]/20 text-[#FF9D42] border border-[#FF7A1A]/40">
-                This Device Only
-              </span>
+          {/* DIVIDER & OPTION 2: PLAY AS GUEST (AI Arena only) */}
+          {(targetMode === 'MULTIPLAYER' || targetMode === 'FRIEND') ? (
+            <div className="rounded-2xl p-4 bg-[#FF7A1A]/10 border border-[#FF7A1A]/40 text-xs text-slate-200 leading-relaxed text-center">
+              <strong className="text-[#FF9D42] block mb-1">Account Required for Friends Arena</strong>
+              Friends Arena requires an account (Google or Email) for live chat, voice, and fair multiplayer. Play as Guest is available in <strong>AI Arena</strong>.
             </div>
-            <p className="text-[11px] text-slate-300 mb-3 leading-relaxed">
-              No registration or email required. Play immediately! Stats and records are saved strictly on this device.
-            </p>
-
-            <div className="flex items-center space-x-2">
-              <div className="relative flex-1">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="Enter guest name"
-                  maxLength={18}
-                  className="arena-input w-full pl-9 pr-3 py-2.5 rounded-xl text-xs"
-                />
+          ) : (
+            <>
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-700/60"></div>
+                <span className="flex-shrink mx-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">OR</span>
+                <div className="flex-grow border-t border-slate-700/60"></div>
               </div>
 
-              <button
-                type="submit"
-                className="btn-primary-orange py-2.5 px-5 rounded-xl font-bold text-xs shrink-0 cursor-pointer"
+              <form
+                onSubmit={handleGuestSubmit}
+                className="rounded-2xl p-4 bg-[#FF7A1A]/10 border border-[#FF7A1A]/35 relative overflow-hidden"
               >
-                Play Now 🚀
-              </button>
-            </div>
-          </form>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-white flex items-center space-x-1.5">
+                    <Smartphone className="w-4 h-4 text-[#FF7A1A]" />
+                    <span>Option 2: Play as Guest</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF7A1A]/20 text-[#FF9D42] border border-[#FF7A1A]/40">
+                    AI Arena Only
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mb-3 leading-relaxed">
+                  No registration or email required for AI matches! Stats are saved strictly on this device.
+                </p>
+
+                <div className="flex items-center space-x-2">
+                  <div className="relative flex-1">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="Enter guest name"
+                      maxLength={18}
+                      className="arena-input w-full pl-9 pr-3 py-2.5 rounded-xl text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-primary-orange py-2.5 px-5 rounded-xl font-bold text-xs shrink-0 cursor-pointer"
+                  >
+                    Play Now 🚀
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </div>

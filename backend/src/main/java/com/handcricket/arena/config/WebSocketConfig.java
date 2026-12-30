@@ -144,11 +144,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
     private boolean isParticipant(String roomCode, Long userId, String guestToken) {
+        if (userId == null) return false;
         try {
             return matchRepository.findByRoomCodeWithPlayers(roomCode).map(match ->
                     match.getPlayers().stream().anyMatch(p ->
-                            (userId != null && p.getUser() != null && userId.equals(p.getUser().getId()))
-                                    || (userId == null && guestToken != null && guestToken.equals(p.getGuestToken()))
+                            p.getUser() != null && userId.equals(p.getUser().getId())
                     )
             ).orElse(false);
         } catch (Exception ex) {

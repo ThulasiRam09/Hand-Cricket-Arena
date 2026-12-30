@@ -82,9 +82,10 @@ public class SecurityConfig {
                                 "/oauth2/**",
                                 "/login/oauth2/**"
                         ).permitAll()
-                        .requestMatchers("/api/auth/me", "/api/auth/refresh", "/api/auth/linked-accounts/**", "/api/auth/email-status").authenticated()
+                        .requestMatchers("/api/auth/me", "/api/auth/refresh", "/api/auth/linked-accounts/**", "/api/auth/email-status", "/api/auth/email-test").authenticated()
                         .requestMatchers("/api/matches/formats", "/api/ai/difficulty", "/api/leaderboard").permitAll()
                         .requestMatchers("/api/matches/history").authenticated()
+                        .requestMatchers("/api/rooms/**").authenticated()
                         .requestMatchers("/api/players/me/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/friends/**").authenticated()
@@ -92,7 +93,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/statistics/**").authenticated()
                         .requestMatchers("/api/achievements").authenticated()
                         .requestMatchers("/api/ai/profile", "/api/ai/insights", "/api/ai/statistics").authenticated()
-                        .requestMatchers("/api/matches/**", "/api/rooms/**", "/api/voice/ice-servers").permitAll()
+                        .requestMatchers("/api/matches/**", "/api/voice/ice-servers").permitAll()
                         .requestMatchers("/ws/**", "/ws-sockjs/**").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()

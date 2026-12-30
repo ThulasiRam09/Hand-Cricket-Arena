@@ -1,10 +1,16 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import DeliveryReveal from '../components/DeliveryReveal';
+import AuthChoiceModal from '../components/AuthChoiceModal';
 import LastBallBanner from '../components/LastBallBanner';
 import MilestoneCelebration from '../components/MilestoneCelebration';
 import OverCompletionAnimation from '../components/OverCompletionAnimation';
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ continueAsGuest: vi.fn() }),
+}));
 
 vi.mock('../components/CricketLottie', () => ({
   default: () => <div data-testid="lottie-mock" />,
@@ -60,10 +66,44 @@ describe('Live Match Broadcast Components', () => {
         isMultiplayer
         moveLocked={false}
         opponentLocked
+        opponentName="Virat"
       />
     );
-    expect(screen.getByText(/Opponent has locked in their number!/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pick your number \(1–10\) below to reveal both numbers!/i)).toBeInTheDocument();
+    expect(screen.getByText(/Virat has chosen \(bat\)!/i)).toBeInTheDocument();
+    expect(screen.getByText(/Virat locked their bat number!/i)).toBeInTheDocument();
+  });
+
+  it('DeliveryReveal renders mutual live turn status pills while choosing', () => {
+    render(
+      <DeliveryReveal
+        latestDelivery={null}
+        deliveries={[]}
+        role="BATTING"
+        isMultiplayer
+        moveLocked={false}
+        opponentLocked={false}
+        opponentName="Rohit"
+      />
+    );
+    expect(screen.getByText(/Your turn — pick a number to bat/i)).toBeInTheDocument();
+    expect(screen.getByText(/Rohit is choosing to bowl/i)).toBeInTheDocument();
+  });
+
+  it('AuthChoiceModal disables guest play for Friends Arena but allows it for AI Arena', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <AuthChoiceModal isOpen onClose={vi.fn()} targetMode="MULTIPLAYER" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/Account Required for Friends Arena/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Play Now/i })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <AuthChoiceModal isOpen onClose={vi.fn()} targetMode="COMPUTER" />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('button', { name: /Play Now/i })).toBeInTheDocument();
   });
 
   it('LastBallBanner renders FINAL BALL OF THE INNINGS! and FINAL BALL OF THE OVER!', () => {

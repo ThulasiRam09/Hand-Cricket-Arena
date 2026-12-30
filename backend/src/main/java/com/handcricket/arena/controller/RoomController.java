@@ -3,6 +3,7 @@ package com.handcricket.arena.controller;
 import com.handcricket.arena.dto.CreateMatchRequest;
 import com.handcricket.arena.dto.JoinMatchRequest;
 import com.handcricket.arena.dto.MatchResponse;
+import com.handcricket.arena.exception.UnauthorizedException;
 import com.handcricket.arena.game.FormatType;
 import com.handcricket.arena.game.MatchMode;
 import com.handcricket.arena.game.MatchStatus;
@@ -42,12 +43,11 @@ public class RoomController {
     @PostMapping
     public ResponseEntity<MatchResponse> createRoom(
             @RequestBody CreateMatchRequest request,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String username = principal != null ? principal.getUsername() : request.playerName();
-        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
+        UserPrincipal auth = requireAuthenticated(principal);
+        Long userId = auth.getId();
+        String username = auth.getUsername();
 
         CreateMatchRequest mpReq = new CreateMatchRequest(
                 MatchMode.MULTIPLAYER,
@@ -56,13 +56,13 @@ public class RoomController {
                 request.wicketsLimit(),
                 request.userBatsFirst(),
                 null,
-                request.playerName(),
-                guestToken,
+                username,
+                null,
                 request.inningsCount(),
                 null,
                 request.voiceChatEnabled()
         );
-        MatchResponse created = matchService.createMatch(mpReq, userId, username, guestToken);
+        MatchResponse created = matchService.createMatch(mpReq, userId, username, null);
         chatService.sendSystemMessage(created.roomCode(), "Room " + created.roomCode() + " created! Share the code to challenge a friend.");
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -70,24 +70,23 @@ public class RoomController {
     @PostMapping("/join")
     public ResponseEntity<MatchResponse> joinRoom(
             @RequestBody JoinMatchRequest request,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String username = principal != null ? principal.getUsername() : request.playerName();
-        String guestToken = resolveGuestToken(principal, request.guestToken(), guestIdHeader);
+        UserPrincipal auth = requireAuthenticated(principal);
+        Long userId = auth.getId();
+        String username = auth.getUsername();
 
-        MatchResponse joined = matchService.joinMatch(request.roomCode(), userId, username, guestToken);
+        MatchResponse joined = matchService.joinMatch(request.roomCode(), userId, username, null);
         MatchResponse broadcast = matchService.getMatchByCode(joined.roomCode(), null, null);
-        multiplayerGameManager.broadcastRoomUpdate(joined.roomCode(), (username != null ? username : "Player") + " joined the room!", broadcast);
-        chatService.sendSystemMessage(joined.roomCode(), (username != null ? username : "Player") + " joined the room!");
+        multiplayerGameManager.broadcastRoomUpdate(joined.roomCode(), username + " joined the room!", broadcast);
+        chatService.sendSystemMessage(joined.roomCode(), username + " joined the room!");
         return ResponseEntity.ok(joined);
     }
 
     @GetMapping("/invitations")
     public ResponseEntity<?> getInvitations(@AuthenticationPrincipal UserPrincipal principal) {
-        if (principal == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        return ResponseEntity.ok(friendService.getPendingInvitations(principal.getId()));
+        UserPrincipal auth = requireAuthenticated(principal);
+        return ResponseEntity.ok(friendService.getPendingInvitations(auth.getId()));
     }
 
     @PostMapping("/invitations/{id}/respond")
@@ -96,33 +95,29 @@ public class RoomController {
             @PathVariable Long id,
             @RequestBody Map<String, Boolean> body
     ) {
-        if (principal == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        UserPrincipal auth = requireAuthenticated(principal);
         boolean accept = Boolean.TRUE.equals(body.get("accept"));
-        return ResponseEntity.ok(friendService.respondInvitation(principal.getId(), id, accept));
+        return ResponseEntity.ok(friendService.respondInvitation(auth.getId(), id, accept));
     }
 
     @GetMapping("/{roomCode}")
     public ResponseEntity<MatchResponse> getRoom(
             @PathVariable String roomCode,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        return ResponseEntity.ok(matchService.getMatchByCode(roomCode, userId, guestToken));
+        UserPrincipal auth = requireAuthenticated(principal);
+        return ResponseEntity.ok(matchService.getMatchByCode(roomCode, auth.getId(), null));
     }
 
     @PostMapping("/{roomCode}/ready")
     public ResponseEntity<MatchResponse> toggleReady(
             @PathVariable String roomCode,
             @RequestBody(required = false) Map<String, Boolean> body,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        UserPrincipal auth = requireAuthenticated(principal);
         boolean ready = body == null || !Boolean.FALSE.equals(body.get("ready"));
-        MatchResponse updated = matchService.toggleReady(roomCode, userId, guestToken, ready);
+        MatchResponse updated = matchService.toggleReady(roomCode, auth.getId(), null, ready);
         MatchResponse broadcast = matchService.getMatchByCode(updated.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(updated.roomCode(), ready ? "Player marked ready!" : "Player unready.", broadcast);
         return ResponseEntity.ok(updated);
@@ -132,13 +127,11 @@ public class RoomController {
     public ResponseEntity<MatchResponse> startRoom(
             @PathVariable String roomCode,
             @RequestParam(required = false, defaultValue = "true") Boolean hostBatsFirst,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse room = matchService.getMatchByCode(roomCode, userId, guestToken);
-        MatchResponse started = matchService.startMultiplayerMatch(room.id(), userId, guestToken, hostBatsFirst);
+        UserPrincipal auth = requireAuthenticated(principal);
+        MatchResponse room = matchService.getMatchByCode(roomCode, auth.getId(), null);
+        MatchResponse started = matchService.startMultiplayerMatch(room.id(), auth.getId(), null, hostBatsFirst);
         MatchResponse broadcast = matchService.getMatchByCode(started.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(started.roomCode(), "Match started! Innings 1 is now LIVE!", broadcast);
         chatService.sendSystemMessage(started.roomCode(), "🏏 Match started! Good luck to both players!");
@@ -148,12 +141,10 @@ public class RoomController {
     @PostMapping("/{roomCode}/toss")
     public ResponseEntity<MatchResponse> performToss(
             @PathVariable String roomCode,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse updated = matchService.performToss(roomCode, userId, guestToken);
+        UserPrincipal auth = requireAuthenticated(principal);
+        MatchResponse updated = matchService.performToss(roomCode, auth.getId(), null);
         String winnerName = updated.players().stream()
                 .filter(p -> p.id().equals(updated.tossWinnerPlayerId()))
                 .map(p -> p.playerName())
@@ -168,13 +159,11 @@ public class RoomController {
     public ResponseEntity<MatchResponse> submitTossDecision(
             @PathVariable String roomCode,
             @RequestBody Map<String, String> body,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
+        UserPrincipal auth = requireAuthenticated(principal);
         String decision = body != null ? body.get("decision") : null;
-        MatchResponse started = matchService.submitTossDecision(roomCode, userId, guestToken, decision);
+        MatchResponse started = matchService.submitTossDecision(roomCode, auth.getId(), null, decision);
         MatchResponse broadcast = matchService.getMatchByCode(started.roomCode(), null, null);
         multiplayerGameManager.broadcastRoomUpdate(started.roomCode(), "Toss decision locked — Innings 1 is LIVE!", broadcast);
         chatService.sendSystemMessage(started.roomCode(), "🏏 Toss decision made (" + (decision != null ? decision.toUpperCase() : "") + "). Match started!");
@@ -184,14 +173,12 @@ public class RoomController {
     @PostMapping("/{roomCode}/leave")
     public ResponseEntity<?> leaveRoom(
             @PathVariable String roomCode,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        MatchResponse room = matchService.getMatchByCode(roomCode, userId, guestToken);
+        UserPrincipal auth = requireAuthenticated(principal);
+        MatchResponse room = matchService.getMatchByCode(roomCode, auth.getId(), null);
         if (room.status() == MatchStatus.IN_PROGRESS) {
-            MatchResponse completed = matchService.forfeitMatch(room.id(), userId, guestToken);
+            MatchResponse completed = matchService.forfeitMatch(room.id(), auth.getId(), null);
             MatchResponse broadcast = matchService.getMatchByCode(room.roomCode(), null, null);
             multiplayerGameManager.broadcastMatchCompleted(room.roomCode(), completed.resultSummary(), broadcast);
             chatService.sendSystemMessage(room.roomCode(), "Player left the match. " + completed.resultSummary());
@@ -206,43 +193,39 @@ public class RoomController {
             @RequestBody Map<String, Object> body,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        if (principal == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        UserPrincipal auth = requireAuthenticated(principal);
         Long friendId = body.get("friendId") instanceof Number n ? n.longValue() : null;
         if (friendId == null) {
             return ResponseEntity.badRequest().body(Map.of("message", "friendId is required"));
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(friendService.inviteFriendToRoom(principal.getId(), roomCode, friendId));
+                .body(friendService.inviteFriendToRoom(auth.getId(), roomCode, friendId));
     }
 
     @GetMapping("/{roomCode}/chat")
     public ResponseEntity<?> getChatHistory(
             @PathVariable String roomCode,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, null, guestIdHeader);
-        return ResponseEntity.ok(chatService.getRoomMessages(roomCode, userId, guestToken));
+        UserPrincipal auth = requireAuthenticated(principal);
+        return ResponseEntity.ok(chatService.getRoomMessages(roomCode, auth.getId(), null));
     }
 
     @PostMapping("/{roomCode}/chat")
     public ResponseEntity<?> sendChatMessageHttp(
             @PathVariable String roomCode,
             @RequestBody Map<String, String> body,
-            @RequestHeader(value = "X-Guest-Id", required = false) String guestIdHeader,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Long userId = principal != null ? principal.getId() : null;
-        String guestToken = resolveGuestToken(principal, body != null ? body.get("guestToken") : null, guestIdHeader);
+        UserPrincipal auth = requireAuthenticated(principal);
         String content = body != null ? body.get("content") : "";
-        return ResponseEntity.ok(chatService.sendUserMessage(roomCode, userId, guestToken, content));
+        return ResponseEntity.ok(chatService.sendUserMessage(roomCode, auth.getId(), null, content));
     }
 
-    private String resolveGuestToken(UserPrincipal principal, String bodyToken, String headerToken) {
-        if (principal != null) return null;
-        if (bodyToken != null && !bodyToken.isBlank()) return bodyToken.trim();
-        if (headerToken != null && !headerToken.isBlank()) return headerToken.trim();
-        return null;
+    private UserPrincipal requireAuthenticated(UserPrincipal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in with an account to play in Friends Arena. Guest accounts can only play against AI.");
+        }
+        return principal;
     }
 }

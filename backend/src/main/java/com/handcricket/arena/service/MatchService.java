@@ -703,27 +703,37 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchById(Long matchId, Long userId, String guestToken, boolean opponentMoveLocked) {
+        return getMatchById(matchId, userId, guestToken, false, opponentMoveLocked);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchById(Long matchId, Long userId, String guestToken, boolean myMoveLocked, boolean opponentMoveLocked) {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
-        return matchMapper.toMatchResponse(match, userId, guestToken, opponentMoveLocked);
+        return matchMapper.toMatchResponse(match, userId, guestToken, myMoveLocked, opponentMoveLocked, null, null);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId) {
-        return getMatchByCode(roomCode, userId, null, false);
+        return getMatchByCode(roomCode, userId, null, false, false);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken) {
-        return getMatchByCode(roomCode, userId, guestToken, false);
+        return getMatchByCode(roomCode, userId, guestToken, false, false);
     }
 
     @Transactional(readOnly = true)
     public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken, boolean opponentMoveLocked) {
+        return getMatchByCode(roomCode, userId, guestToken, false, opponentMoveLocked);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatchByCode(String roomCode, Long userId, String guestToken, boolean myMoveLocked, boolean opponentMoveLocked) {
         String normalizedCode = normalizeRoomCode(roomCode);
         Match match = matchRepository.findByRoomCode(normalizedCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Match not found with room code: " + normalizedCode));
-        return matchMapper.toMatchResponse(match, userId, guestToken, opponentMoveLocked);
+        return matchMapper.toMatchResponse(match, userId, guestToken, myMoveLocked, opponentMoveLocked, null, null);
     }
 
     @Transactional(readOnly = true)

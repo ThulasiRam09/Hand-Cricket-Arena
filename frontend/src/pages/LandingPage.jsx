@@ -36,9 +36,8 @@ export default function LandingPage() {
 
   const handlePlayFriends = () => {
     sound.playClick();
-    if (!isAuthenticated && !isGuest) {
-      setTargetPath('/friends');
-      setAuthModalOpen(true);
+    if (!isAuthenticated) {
+      navigate('/login?next=%2Ffriends&reason=friends_auth_required');
       return;
     }
     navigate('/friends');

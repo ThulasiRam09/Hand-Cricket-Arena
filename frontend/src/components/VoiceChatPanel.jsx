@@ -23,7 +23,6 @@ export default function VoiceChatPanel({ voice, enabled = true }) {
     remoteMuted,
     participants,
     turnConfigured,
-    remoteAudioRef,
     joinVoice,
     leaveVoice,
     toggleMute,
@@ -37,8 +36,6 @@ export default function VoiceChatPanel({ voice, enabled = true }) {
 
   return (
     <div className="glass-panel rounded-3xl p-4 space-y-4">
-      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
-
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Radio className={`w-4 h-4 ${joined ? 'text-[#00CFEA] animate-pulse' : 'text-cyan-400'}`} />
@@ -82,6 +79,11 @@ export default function VoiceChatPanel({ voice, enabled = true }) {
       ) : (
         <div className="space-y-4">
           {/* Active Participants with Speaking Pulse */}
+          {participants.length < 2 && (
+            <div className="rounded-xl px-3 py-2 bg-[#00CFEA]/10 border border-[#00CFEA]/30 text-[11px] text-[#00CFEA] text-center font-semibold animate-pulse">
+              Waiting for your friend to click Join Voice...
+            </div>
+          )}
           <div className="space-y-2">
             {participants.map((p) => {
               const speaking = p.isSelf ? localSpeaking && !muted : remoteSpeaking && !remoteMuted;

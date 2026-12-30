@@ -28,6 +28,7 @@ public record MatchResponse(
         List<InningsDto> innings,
         String userBattingOrBowling, // "BATTING", "BOWLING", or "SPECTATOR"
         boolean canSubmitMove,
+        boolean myMoveLocked,
         boolean opponentMoveLocked,
         Integer targetRuns,
         Integer runsNeeded,
