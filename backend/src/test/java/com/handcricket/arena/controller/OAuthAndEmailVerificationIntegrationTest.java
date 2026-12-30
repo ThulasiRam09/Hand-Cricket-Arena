@@ -100,6 +100,29 @@ class OAuthAndEmailVerificationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray());
 
+        // Unauthenticated /api/auth/email-status is rejected
+        mockMvc.perform(get("/api/auth/email-status"))
+                .andExpect(status().isUnauthorized());
+
+        // Wait briefly for @Async SIGN_IN delivery event to persist
+        boolean signInRecorded = false;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            signInRecorded = deliveryEventRepository.findByRecipientEmailOrderByCreatedAtDesc(email)
+                    .stream().anyMatch(e -> "SIGN_IN".equals(e.getTemplateType()));
+            if (signInRecorded) break;
+            Thread.sleep(50);
+        }
+        assertTrue(signInRecorded, "Expected SIGN_IN email delivery event to be recorded after login");
+
+        // Authenticated /api/auth/email-status returns provider diagnostics and recent events
+        mockMvc.perform(get("/api/auth/email-status")
+                        .header("Authorization", "Bearer " + auth.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider").value("none"))
+                .andExpect(jsonPath("$.configured").value(false))
+                .andExpect(jsonPath("$.from").isNotEmpty())
+                .andExpect(jsonPath("$.recentEvents[0].templateType").exists());
+
         // Email delivery events logged without leaking raw token
         assertFalse(deliveryEventRepository.findByRecipientEmailOrderByCreatedAtDesc(email).isEmpty());
     }

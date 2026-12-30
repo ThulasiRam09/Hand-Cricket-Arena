@@ -30,4 +30,13 @@ public class EmailService {
                 "WELCOME"
         );
     }
+
+    public void sendSignInEmail(String recipientEmail, String displayName, String methodLabel) {
+        transactionalEmailService.sendAsync(
+                recipientEmail,
+                "Signed in to HandCricket Arena",
+                templateBuilder.signInAlert(displayName, methodLabel, frontendUrl.replaceAll("/+$", "")),
+                "SIGN_IN"
+        );
+    }
 }

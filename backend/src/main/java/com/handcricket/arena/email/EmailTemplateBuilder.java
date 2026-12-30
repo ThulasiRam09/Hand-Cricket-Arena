@@ -43,6 +43,13 @@ public class EmailTemplateBuilder {
         return wrapLayout("Welcome Pass", "Welcome to HandCricket Arena!", body, "Launch Arena", frontendUrl + "/dashboard", "You are receiving this email because you registered at HandCricket Arena.");
     }
 
+    public String signInAlert(String displayName, String methodLabel, String frontendUrl) {
+        String body = "<p>Hi <strong>" + escape(displayName) + "</strong>,</p>" +
+                "<p>You just signed in to HandCricket Arena using <strong>" + escape(methodLabel) + "</strong>.</p>" +
+                "<p style=\"font-size:12px;color:#697586;\">If this wasn't you, please review your connected accounts and update your password in Settings.</p>";
+        return wrapLayout("Sign-In Confirmation", "Welcome Back to the Pitch!", body, "Open Dashboard", frontendUrl + "/dashboard", "You can manage email notifications anytime in Settings.");
+    }
+
     public String verification(String displayName, String verifyUrl) {
         String body = "<p>Hi <strong>" + escape(displayName) + "</strong>,</p>" +
                 "<p>Please verify your email address to activate your HandCricket Arena account and start playing.</p>" +

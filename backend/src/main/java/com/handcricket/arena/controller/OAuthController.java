@@ -3,12 +3,14 @@ package com.handcricket.arena.controller;
 import com.handcricket.arena.dto.AuthResponse;
 import com.handcricket.arena.email.EmailTemplateBuilder;
 import com.handcricket.arena.email.TransactionalEmailService;
+import com.handcricket.arena.entity.EmailDeliveryEvent;
 import com.handcricket.arena.entity.OAuthAccount;
 import com.handcricket.arena.entity.User;
 import com.handcricket.arena.exception.BadRequestException;
 import com.handcricket.arena.exception.UnauthorizedException;
 import com.handcricket.arena.oauth.OAuth2ClientConfig;
 import com.handcricket.arena.oauth.OAuthExchangeStore;
+import com.handcricket.arena.repository.EmailDeliveryEventRepository;
 import com.handcricket.arena.repository.OAuthAccountRepository;
 import com.handcricket.arena.repository.UserRepository;
 import com.handcricket.arena.security.JwtTokenProvider;
@@ -35,6 +37,7 @@ public class OAuthController {
     private final PasswordEncoder passwordEncoder;
     private final TransactionalEmailService emailService;
     private final EmailTemplateBuilder templates;
+    private final EmailDeliveryEventRepository emailDeliveryEventRepository;
 
     @Value("${app.frontend.url:http://localhost:4000}")
     private String frontendUrl;
@@ -47,7 +50,8 @@ public class OAuthController {
             JwtTokenProvider jwtTokenProvider,
             PasswordEncoder passwordEncoder,
             TransactionalEmailService emailService,
-            EmailTemplateBuilder templates
+            EmailTemplateBuilder templates,
+            EmailDeliveryEventRepository emailDeliveryEventRepository
     ) {
         this.clientConfig = clientConfig;
         this.exchangeStore = exchangeStore;
@@ -57,6 +61,7 @@ public class OAuthController {
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
         this.templates = templates;
+        this.emailDeliveryEventRepository = emailDeliveryEventRepository;
     }
 
     @GetMapping("/providers")
@@ -125,6 +130,35 @@ public class OAuthController {
 
         String token = jwtTokenProvider.generateTokenFromUser(user.getId(), user.getUsername(), user.getEmail());
         return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(), user.getRole().name(), user.isEmailVerified(), false));
+    }
+
+    @GetMapping("/email-status")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getEmailStatus(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        User user = userRepository.findById(principal.getId()).orElseThrow();
+        String resolvedProvider = emailService.resolveProvider();
+        List<Map<String, Object>> recentEvents = emailDeliveryEventRepository
+                .findByRecipientEmailOrderByCreatedAtDesc(user.getEmail().toLowerCase())
+                .stream()
+                .limit(10)
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("templateType", e.getTemplateType());
+                    m.put("provider", e.getProvider());
+                    m.put("status", e.getStatus());
+                    m.put("errorMessage", e.getErrorMessage());
+                    m.put("createdAt", e.getCreatedAt());
+                    return m;
+                })
+                .toList();
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("provider", resolvedProvider);
+        resp.put("configured", !"none".equals(resolvedProvider));
+        resp.put("from", emailService.resolveFromAddress(resolvedProvider));
+        resp.put("emailNotificationsEnabled", user.isEmailNotificationsEnabled());
+        resp.put("recentEvents", recentEvents);
+        return ResponseEntity.ok(resp);
     }
 
     @GetMapping("/linked-accounts")

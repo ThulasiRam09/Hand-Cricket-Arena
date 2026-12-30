@@ -94,6 +94,14 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             User user = existingLink.get().getUser();
             user.setLastActiveAt(Instant.now());
             userRepository.save(user);
+            if (user.isEmailNotificationsEnabled()) {
+                emailService.sendAsync(
+                        user.getEmail(),
+                        "Signed in to HandCricket Arena",
+                        templates.signInAlert(user.getDisplayName(), "Google", baseUrl),
+                        "SIGN_IN"
+                );
+            }
             String code = exchangeStore.createLoginCode(user.getId());
             getRedirectStrategy().sendRedirect(request, response, baseUrl + "/auth/oauth2/callback?code=" + enc(code));
             return;

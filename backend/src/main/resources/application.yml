@@ -54,8 +54,8 @@ app:
       client-id: ${GOOGLE_CLIENT_ID:}
       client-secret: ${GOOGLE_CLIENT_SECRET:}
   email:
-    provider: ${EMAIL_PROVIDER:none} # resend | sendgrid | smtp | none
-    from: ${EMAIL_FROM:noreply@handcricket-arena.com}
+    provider: ${EMAIL_PROVIDER:auto} # auto | resend | sendgrid | smtp | none
+    from: ${EMAIL_FROM:}
     resend-api-key: ${RESEND_API_KEY:}
     sendgrid-api-key: ${SENDGRID_API_KEY:}
   webrtc:

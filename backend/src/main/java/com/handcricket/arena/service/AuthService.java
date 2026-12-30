@@ -111,6 +111,12 @@ public class AuthService {
         userRepository.save(user);
         onlinePresenceService.touch(user.getId());
 
+        if (user.isEmailNotificationsEnabled()) {
+            try {
+                emailService.sendSignInEmail(user.getEmail(), user.getDisplayName(), "Email & Password");
+            } catch (Exception ignored) {}
+        }
+
         String token = jwtTokenProvider.generateTokenFromUser(user.getId(), user.getUsername(), user.getEmail());
         return new AuthResponse(token, user.getId(), user.getUsername(), user.getEmail(),
                 user.getRole().name(), user.isEmailVerified(), false);

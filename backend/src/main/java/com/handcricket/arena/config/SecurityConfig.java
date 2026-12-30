@@ -82,7 +82,7 @@ public class SecurityConfig {
                                 "/oauth2/**",
                                 "/login/oauth2/**"
                         ).permitAll()
-                        .requestMatchers("/api/auth/me", "/api/auth/refresh", "/api/auth/linked-accounts/**").authenticated()
+                        .requestMatchers("/api/auth/me", "/api/auth/refresh", "/api/auth/linked-accounts/**", "/api/auth/email-status").authenticated()
                         .requestMatchers("/api/matches/formats", "/api/ai/difficulty", "/api/leaderboard").permitAll()
                         .requestMatchers("/api/matches/history").authenticated()
                         .requestMatchers("/api/players/me/**").authenticated()

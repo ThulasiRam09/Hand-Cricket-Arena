@@ -145,11 +145,13 @@ Recommended production topology: **Managed PostgreSQL** + **Render (Backend Dock
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment.
 
 ### Transactional Email Setup (Resend / SendGrid / SMTP)
-Set `EMAIL_PROVIDER` to `resend`, `sendgrid`, or `smtp` (defaults to `none` for safe offline local development):
-- **Resend:** `EMAIL_PROVIDER=resend`, `RESEND_API_KEY=...`, `EMAIL_FROM=noreply@yourdomain.com`
+Set `EMAIL_PROVIDER` to `auto` (default), `resend`, `sendgrid`, `smtp`, or `none`. With `auto`, the backend automatically picks the configured provider from `RESEND_API_KEY`, `SENDGRID_API_KEY`, or `SMTP_HOST`:
+- **Resend:** `EMAIL_PROVIDER=resend` (or `auto`), `RESEND_API_KEY=...`, `EMAIL_FROM=HandCricket Arena <onboarding@resend.dev>` (or your verified domain sender).
+  - **Important Resend restriction:** `onboarding@resend.dev` can **only** deliver to the email address that owns your Resend account. Sending to any other user returns HTTP `403` until you verify a custom domain in Resend (or switch to Gmail SMTP).
 - **SendGrid:** `EMAIL_PROVIDER=sendgrid`, `SENDGRID_API_KEY=...`, `EMAIL_FROM=noreply@yourdomain.com`
-- **SMTP:** `EMAIL_PROVIDER=smtp`, `SMTP_HOST=...`, `SMTP_PORT=587`, `SMTP_USERNAME=...`, `SMTP_PASSWORD=...`
+- **Gmail / SMTP (sends to any recipient without a custom domain):** `EMAIL_PROVIDER=smtp`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USERNAME=your@gmail.com`, `SMTP_PASSWORD=<16-char Google App Password>`, `EMAIL_FROM=your@gmail.com`
 - Configure **SPF**, **DKIM**, and **DMARC** DNS records on your sending domain before production launch.
+- Authenticated users can inspect delivery diagnostics (`provider`, `from`, and last 10 `SENT`/`FAILED` events) at `GET /api/auth/email-status`.
 
 *Tip for quick local dev without email delivery:* set `REQUIRE_EMAIL_VERIFICATION=false` when running `mvn spring-boot:run`.
 
