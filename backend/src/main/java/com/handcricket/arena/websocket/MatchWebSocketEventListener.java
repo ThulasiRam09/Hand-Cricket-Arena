@@ -51,7 +51,7 @@ public class MatchWebSocketEventListener {
             attrs.put(ATTR_ROOM, roomCode);
             attrs.put(ATTR_PLAYER, player.getId());
         }
-        multiplayerGameManager.handlePlayerConnected(roomCode, player.getId());
+        multiplayerGameManager.handlePlayerConnected(roomCode, player.getId(), accessor.getSessionId());
     }
 
     @EventListener
@@ -62,7 +62,7 @@ public class MatchWebSocketEventListener {
         Object roomObj = attrs.get(ATTR_ROOM);
         Object playerObj = attrs.get(ATTR_PLAYER);
         if (roomObj instanceof String roomCode && playerObj instanceof Long matchPlayerId) {
-            multiplayerGameManager.handlePlayerDisconnected(roomCode, matchPlayerId);
+            multiplayerGameManager.handlePlayerDisconnected(roomCode, matchPlayerId, accessor.getSessionId());
         }
     }
 

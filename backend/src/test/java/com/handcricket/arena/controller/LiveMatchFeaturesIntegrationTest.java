@@ -10,6 +10,7 @@ import com.handcricket.arena.repository.MatchPlayerRepository;
 import com.handcricket.arena.repository.MatchRepository;
 import com.handcricket.arena.repository.MilestoneEventRepository;
 import com.handcricket.arena.service.MatchService;
+import com.handcricket.arena.service.MultiplayerGameManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ class LiveMatchFeaturesIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private MatchService matchService;
+    @Autowired private MultiplayerGameManager multiplayerGameManager;
     @Autowired private MatchRepository matchRepository;
     @Autowired private MatchPlayerRepository matchPlayerRepository;
     @Autowired private MilestoneEventRepository milestoneEventRepository;
@@ -214,5 +216,52 @@ class LiveMatchFeaturesIntegrationTest {
         assertNotNull(matchService.recordCrossedMilestones(entity, 1, human, 46, 54, 10));
         assertNull(matchService.recordCrossedMilestones(entity, 1, human, 46, 54, 10));
         assertEquals(1, milestoneEventRepository.findByMatchIdOrderByCreatedAtAsc(matchId).size());
+    }
+
+    @Test
+    @DisplayName("Lobby-to-LiveMatch overlapping WebSocket disconnect never terminates an active friend match")
+    void testOverlappingWebSocketSessionNeverTerminatesMatch() throws Exception {
+        AuthResponse p1 = registerPlayer("ws1");
+        AuthResponse p2 = registerPlayer("ws2");
+
+        MvcResult createRes = mockMvc.perform(post("/api/rooms")
+                        .header("Authorization", "Bearer " + p1.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "matchMode", "MULTIPLAYER",
+                                "formatType", "OVERS",
+                                "oversLimit", 2,
+                                "wicketsLimit", 5,
+                                "inningsCount", 2
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        MatchResponse created = objectMapper.readValue(createRes.getResponse().getContentAsString(), MatchResponse.class);
+        String roomCode = created.roomCode();
+
+        mockMvc.perform(post("/api/rooms/join")
+                        .header("Authorization", "Bearer " + p2.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("roomCode", roomCode))))
+                .andExpect(status().isOk());
+
+        MvcResult startRes = mockMvc.perform(post("/api/rooms/" + roomCode + "/start")
+                        .header("Authorization", "Bearer " + p1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andReturn();
+        MatchResponse started = objectMapper.readValue(startRes.getResponse().getContentAsString(), MatchResponse.class);
+        Long p1PlayerId = started.players().get(0).id();
+
+        // Simulate WaitingRoom WS ("lobby-ws") still open when LiveMatch WS ("match-ws") subscribes, then "lobby-ws" closes
+        multiplayerGameManager.handlePlayerConnected(roomCode, p1PlayerId, "lobby-ws");
+        multiplayerGameManager.handlePlayerConnected(roomCode, p1PlayerId, "match-ws");
+        multiplayerGameManager.handlePlayerDisconnected(roomCode, p1PlayerId, "lobby-ws");
+
+        // Match remains IN_PROGRESS and players can continue playing normally
+        mockMvc.perform(get("/api/matches/" + started.id())
+                        .header("Authorization", "Bearer " + p1.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
     }
 }

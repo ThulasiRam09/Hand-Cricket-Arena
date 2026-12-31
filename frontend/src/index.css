@@ -194,6 +194,52 @@ html.light .neu-inset {
   -webkit-text-fill-color: transparent;
 }
 
+/* ── Broadcast 3D Stadium Numeral Styles (Dark & Light Theme Safe) ── */
+.number-digit-stadium {
+  color: #FFFFFF;
+  text-shadow: 0 2px 10px rgba(0, 207, 234, 0.25);
+}
+
+html.light .number-digit-stadium {
+  color: #17212B;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.number-digit-orange {
+  background: linear-gradient(180deg, #FFB56B 0%, #FF7A1A 52%, #E04F00 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 8px rgba(255, 122, 26, 0.35));
+}
+
+.number-digit-cyan {
+  background: linear-gradient(180deg, #7CF2FF 0%, #00CFEA 50%, #008FA8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 8px rgba(0, 207, 234, 0.35));
+}
+
+html.light .number-digit-cyan {
+  background: linear-gradient(180deg, #00AFC8 0%, #008BA3 55%, #00667A 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 3px rgba(0, 124, 148, 0.22));
+}
+
+.number-digit-mega {
+  background: linear-gradient(135deg, #FFD166 0%, #FF7A1A 48%, #00CFEA 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(255, 122, 26, 0.42));
+}
+
+.number-digit-wicket {
+  background: linear-gradient(180deg, #FCA5A5 0%, #EF4444 52%, #B91C1C 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(239, 68, 68, 0.45));
+}
+
 /* ── Light-theme text contrast & surface overrides ── */
 html.light .text-white,
 html.light .text-white\/90 { color: #17212B; }

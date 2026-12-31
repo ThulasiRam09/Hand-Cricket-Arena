@@ -78,6 +78,9 @@ public class MatchController {
         }
         if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
             Long myPlayerId = matchService.resolveCallerPlayerId(id, userId, guestToken);
+            if (myPlayerId != null) {
+                multiplayerGameManager.recordPlayerActivity(base.roomCode(), myPlayerId);
+            }
             boolean myLocked = multiplayerGameManager.isMoveLockedByPlayer(base.roomCode(), myPlayerId);
             boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
             if (myLocked != base.myMoveLocked() || oppLocked != base.opponentMoveLocked()) {
@@ -101,6 +104,9 @@ public class MatchController {
         }
         if (base.matchMode() == MatchMode.MULTIPLAYER && base.status() == com.handcricket.arena.game.MatchStatus.IN_PROGRESS) {
             Long myPlayerId = matchService.resolveCallerPlayerId(base.id(), userId, guestToken);
+            if (myPlayerId != null) {
+                multiplayerGameManager.recordPlayerActivity(base.roomCode(), myPlayerId);
+            }
             boolean myLocked = multiplayerGameManager.isMoveLockedByPlayer(base.roomCode(), myPlayerId);
             boolean oppLocked = multiplayerGameManager.isOpponentMoveLocked(base.roomCode(), myPlayerId);
             if (myLocked != base.myMoveLocked() || oppLocked != base.opponentMoveLocked()) {

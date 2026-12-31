@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { sound } from '../utils/sound';
+import CricketNumberGraphic from './CricketNumberGraphic';
 import { Lock } from 'lucide-react';
 
 export default function Keypad({ onSelectNumber, disabled, locked, role, resetKey }) {
@@ -38,21 +39,22 @@ export default function Keypad({ onSelectNumber, disabled, locked, role, resetKe
   };
 
   const isDisabled = disabled || locked;
+  const isBowling = role === 'BOWLING';
 
   return (
     <div className="glass-panel rounded-2xl p-3 sm:p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="min-w-0">
           <h3 className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
-            <span>Choose Your Number</span>
+            <span>{isBowling ? '⚾ Choose Bowling Number' : '🏏 Choose Batting Shot'}</span>
             <span className="text-[10px] font-sans font-semibold text-[#00CFEA] bg-[#101820]/70 px-2 py-0.5 rounded-full border border-[#00CFEA]/30 hidden md:inline">
               Keys 1–9, 0=10
             </span>
           </h3>
-          <p className="text-[11px] text-[#00CFEA] font-medium mt-0.5 truncate">
-            {role === 'BATTING'
-              ? 'You are batting — score your chosen number unless matched!'
-              : 'You are bowling — match the batter’s number for a wicket!'}
+          <p className={`text-[11px] font-medium mt-0.5 truncate ${isBowling ? 'text-[#00CFEA]' : 'text-[#FF9D42]'}`}>
+            {isBowling
+              ? 'You are BOWLING (Right Scorecard) — match the batter’s number to take a WICKET!'
+              : 'You are BATTING (Left Scorecard) — score your chosen number unless the bowler matches it!'}
           </p>
         </div>
 
@@ -62,41 +64,57 @@ export default function Keypad({ onSelectNumber, disabled, locked, role, resetKe
             <span>{selectedNum ? `Locked: ${selectedNum}` : 'Waiting...'}</span>
           </div>
         ) : !disabled ? (
-          <span className="px-2.5 py-1 rounded-full bg-[#FF7A1A]/20 text-[#FF9D42] border border-[#FF7A1A]/50 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-            Your Turn
+          <span className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
+            isBowling
+              ? 'bg-[#00CFEA]/18 text-[#00CFEA] border-[#00CFEA]/55'
+              : 'bg-[#FF7A1A]/20 text-[#FF9D42] border-[#FF7A1A]/55'
+          }`}>
+            Your Turn · {isBowling ? 'Bowl' : 'Bat'}
           </span>
         ) : null}
       </div>
 
-      {/* Compact 5×2 Tactile Neumorphic Grid — all 10 numbers visible above the fold */}
-      <div className="grid grid-cols-5 gap-2" role="group" aria-label="Number selection keypad 1 to 10">
+      {/* 5×2 Graphical Animated Number Deck — all 10 custom cricket number graphics visible */}
+      <div className="grid grid-cols-5 gap-2 sm:gap-2.5" role="group" aria-label="Number selection keypad 1 to 10">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
           const isSelected = selectedNum === num;
-          const isBoundary = num === 4 || num === 6 || num === 10;
+          const isMega = num === 10;
+          const isSix = num === 6;
+          const isFour = num === 4;
 
           return (
             <motion.button
               key={num}
               type="button"
-              whileHover={!isDisabled ? { y: -2, scale: 1.02 } : {}}
-              whileTap={!isDisabled ? { scale: 0.94 } : {}}
+              whileHover={!isDisabled ? { y: -3, scale: 1.04 } : {}}
+              whileTap={!isDisabled ? { scale: 0.92 } : {}}
+              transition={{ type: 'spring', stiffness: 420, damping: 20 }}
               onClick={() => handleClick(num)}
               disabled={isDisabled}
               aria-label={`Select number ${num}`}
               aria-pressed={isSelected}
               className={`
-                neu-btn relative flex items-center justify-center min-h-[46px] sm:min-h-[52px] rounded-xl
-                font-scoreboard text-xl sm:text-2xl font-extrabold border cursor-pointer
+                group neu-btn relative flex items-center justify-center min-h-[54px] sm:min-h-[62px] rounded-xl
+                border cursor-pointer overflow-hidden
                 disabled:opacity-55 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#00CFEA]
                 ${isSelected
-                  ? 'neu-btn-pressed border-[#FF7A1A] bg-[#FF7A1A]/25 text-[#FF9D42] ring-1 ring-[#FF7A1A]'
-                  : isBoundary
-                    ? 'border-[#00CFEA]/45 text-white hover:border-[#FF7A1A]/75 hover:text-[#FF9D42]'
-                    : 'border-white/10 text-white hover:border-[#00CFEA]/70 hover:text-[#00CFEA]'
+                  ? 'neu-btn-pressed border-2 border-[#FF7A1A] bg-gradient-to-br from-[#FF7A1A]/25 to-[#00CFEA]/15 ring-2 ring-[#FF7A1A]/60'
+                  : isMega
+                    ? 'border-[#FF7A1A]/55 hover:border-[#FF7A1A] hover:shadow-[0_0_18px_-3px_rgba(255,122,26,0.45)]'
+                    : isSix
+                      ? 'border-[#FF9D42]/45 hover:border-[#FF7A1A]'
+                      : isFour
+                        ? 'border-[#00CFEA]/50 hover:border-[#00CFEA] hover:shadow-[0_0_18px_-3px_rgba(0,207,234,0.40)]'
+                        : 'border-white/10 hover:border-[#00CFEA]/70'
                 }
               `}
             >
-              {num}
+              <CricketNumberGraphic
+                number={num}
+                variant="keypad"
+                selected={isSelected}
+                role={role}
+              />
             </motion.button>
           );
         })}

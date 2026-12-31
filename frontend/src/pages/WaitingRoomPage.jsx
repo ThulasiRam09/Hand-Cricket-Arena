@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api, getSavedMatchPlayerId, saveMatchPlayerId } from '../services/api';
@@ -27,6 +27,7 @@ export default function WaitingRoomPage() {
   const [tossNotice, setTossNotice] = useState('');
   const [friends, setFriends] = useState([]);
   const [invitedIds, setInvitedIds] = useState([]);
+  const enteringMatchRef = useRef(false);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -50,6 +51,7 @@ export default function WaitingRoomPage() {
       const data = await api.getMatchByCode(normalizedCode);
       setMatch(data);
       if (data.status === 'IN_PROGRESS') {
+        enteringMatchRef.current = true;
         navigate(`/match/${data.id}`);
       } else if (data.status === 'COMPLETED') {
         navigate(`/match/${data.id}/result`);
@@ -81,6 +83,7 @@ export default function WaitingRoomPage() {
         if (event.matchState) {
           setMatch(event.matchState);
           if (event.matchState.status === 'IN_PROGRESS') {
+            enteringMatchRef.current = true;
             sound.playCheer();
             navigate(`/match/${event.matchState.id}`);
           } else if (event.matchState.status === 'COMPLETED') {
@@ -94,7 +97,10 @@ export default function WaitingRoomPage() {
     const pollInterval = setInterval(() => loadRoom(false), 3000);
     return () => {
       clearInterval(pollInterval);
-      gameSocket.disconnect();
+      // Keep the room STOMP socket alive when seamlessly transitioning into LiveMatchPage
+      if (!enteringMatchRef.current) {
+        gameSocket.disconnect();
+      }
     };
   }, [normalizedCode, navigate, loadRoom]);
 
@@ -161,6 +167,7 @@ export default function WaitingRoomPage() {
     setError('');
     try {
       const started = await api.submitTossDecision(normalizedCode, decision);
+      enteringMatchRef.current = true;
       sound.playCheer();
       navigate(`/match/${started.id}`);
     } catch (err) {
@@ -176,6 +183,7 @@ export default function WaitingRoomPage() {
     setError('');
     try {
       await api.startMatch(match.id, hostBatsFirst);
+      enteringMatchRef.current = true;
       sound.playCheer();
       navigate(`/match/${match.id}`);
     } catch (err) {

@@ -334,7 +334,7 @@ export default function MatchSetupPage() {
           </div>
           <div className="flex justify-between text-slate-300">
             <span>Innings Structure:</span>
-            <strong className="text-sky-300">2 Innings with Target Chase</strong>
+            <strong className="text-sky-300">{inningsCount === 1 ? 'Single Innings' : '2 Innings with Target Chase'}</strong>
           </div>
         </div>
 

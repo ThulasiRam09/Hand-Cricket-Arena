@@ -34,4 +34,38 @@ describe('Scoreboard', () => {
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
   });
+
+  it('always keeps Batter scorecard on the left and Bowler scorecard on the right even when user is bowling', () => {
+    const matchState = {
+      formatType: 'OVERS',
+      oversLimit: 3,
+      wicketsLimit: 10,
+      currentInnings: 1,
+      players: [
+        { id: 101, playerName: 'BatterLeft' },
+        { id: 202, playerName: 'BowlerRight' },
+      ],
+      innings: [
+        {
+          inningsNumber: 1,
+          totalRuns: 18,
+          wicketsLost: 1,
+          ballsFaced: 5,
+          oversNotation: '0.5',
+          battingPlayerId: 101,
+          battingPlayerName: 'BatterLeft',
+          bowlingPlayerId: 202,
+          bowlingPlayerName: 'BowlerRight',
+        },
+      ],
+    };
+
+    render(<Scoreboard matchState={matchState} myPlayerId={202} />);
+    const leftCard = screen.getByTestId('batter-scorecard-left');
+    const rightCard = screen.getByTestId('bowler-scorecard-right');
+    expect(leftCard).toHaveTextContent('BatterLeft');
+    expect(leftCard).not.toHaveTextContent('YOU');
+    expect(rightCard).toHaveTextContent('BowlerRight');
+    expect(rightCard).toHaveTextContent('YOU');
+  });
 });

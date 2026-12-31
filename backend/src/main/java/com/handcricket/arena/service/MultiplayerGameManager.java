@@ -29,7 +29,8 @@ import java.util.concurrent.locks.ReentrantLock;
 public class MultiplayerGameManager {
 
     private static final Logger log = LoggerFactory.getLogger(MultiplayerGameManager.class);
-    private static final int DISCONNECT_GRACE_SECONDS = 60;
+    private static final int DISCONNECT_GRACE_SECONDS = 180;
+    private static final long HTTP_ACTIVITY_SHIELD_SECONDS = 45;
     private static final long EMOJI_COOLDOWN_MS = 1500;
 
     private final MatchRepository matchRepository;
@@ -81,6 +82,8 @@ public class MultiplayerGameManager {
         private final Map<Long, Integer> pendingMoves = new ConcurrentHashMap<>();
         private final AtomicLong eventSequence = new AtomicLong(0);
         private final Map<String, Instant> lastEmojiAt = new ConcurrentHashMap<>();
+        private final Map<Long, Set<String>> activePlayerSessions = new ConcurrentHashMap<>();
+        private final Map<Long, Instant> lastActivityAt = new ConcurrentHashMap<>();
         private final Set<Long> disconnectedPlayerIds = ConcurrentHashMap.newKeySet();
         private final Map<Long, ScheduledFuture<?>> disconnectTimers = new ConcurrentHashMap<>();
         private volatile Long rematchRequesterPlayerId = null;
@@ -120,6 +123,7 @@ public class MultiplayerGameManager {
         }
 
         Long playerKey = player.getId();
+        recordPlayerActivity(normalizedCode, playerKey);
         RoomSession session = getOrCreateSession(normalizedCode);
         session.lock.lock();
         try {
@@ -392,10 +396,11 @@ public class MultiplayerGameManager {
         return matchMapper.toMatchResponse(saved, callerUserId, callerGuestToken, false, latestMilestone, completedOver);
     }
 
-    public void handlePlayerConnected(String roomCode, Long matchPlayerId) {
+    public void recordPlayerActivity(String roomCode, Long matchPlayerId) {
         if (roomCode == null || matchPlayerId == null) return;
         String code = MatchService.normalizeRoomCode(roomCode);
         RoomSession session = getOrCreateSession(code);
+        session.lastActivityAt.put(matchPlayerId, Instant.now());
         ScheduledFuture<?> pending = session.disconnectTimers.remove(matchPlayerId);
         if (pending != null) pending.cancel(false);
         if (session.disconnectedPlayerIds.remove(matchPlayerId)) {
@@ -409,11 +414,42 @@ public class MultiplayerGameManager {
         }
     }
 
+    public void handlePlayerConnected(String roomCode, Long matchPlayerId) {
+        handlePlayerConnected(roomCode, matchPlayerId, null);
+    }
+
+    public void handlePlayerConnected(String roomCode, Long matchPlayerId, String wsSessionId) {
+        if (roomCode == null || matchPlayerId == null) return;
+        String code = MatchService.normalizeRoomCode(roomCode);
+        RoomSession session = getOrCreateSession(code);
+        if (wsSessionId != null && !wsSessionId.isBlank()) {
+            session.activePlayerSessions
+                    .computeIfAbsent(matchPlayerId, k -> ConcurrentHashMap.newKeySet())
+                    .add(wsSessionId);
+        }
+        recordPlayerActivity(code, matchPlayerId);
+    }
+
     public void handlePlayerDisconnected(String roomCode, Long matchPlayerId) {
+        handlePlayerDisconnected(roomCode, matchPlayerId, null);
+    }
+
+    public void handlePlayerDisconnected(String roomCode, Long matchPlayerId, String wsSessionId) {
         if (roomCode == null || matchPlayerId == null) return;
         String code = MatchService.normalizeRoomCode(roomCode);
         RoomSession session = activeRooms.get(code);
         if (session == null) return;
+
+        Set<String> activeSessions = session.activePlayerSessions.get(matchPlayerId);
+        if (wsSessionId != null && activeSessions != null) {
+            activeSessions.remove(wsSessionId);
+        }
+        // If another WebSocket session (e.g. LiveMatchPage opened before WaitingRoomPage closed) is still live, do not disconnect!
+        if (activeSessions != null && !activeSessions.isEmpty()) {
+            log.debug("Ignoring stale WS disconnect for player {} in room {} ({} active session(s) remain)",
+                    matchPlayerId, code, activeSessions.size());
+            return;
+        }
 
         matchRepository.findByRoomCodeWithPlayers(code).ifPresent(match -> {
             if (match.getStatus() != MatchStatus.IN_PROGRESS) return;
@@ -434,6 +470,17 @@ public class MultiplayerGameManager {
             ScheduledFuture<?> future = disconnectScheduler.schedule(() -> {
                 try {
                     if (!session.disconnectedPlayerIds.contains(matchPlayerId)) return;
+                    Set<String> currentWs = session.activePlayerSessions.get(matchPlayerId);
+                    if (currentWs != null && !currentWs.isEmpty()) {
+                        session.disconnectedPlayerIds.remove(matchPlayerId);
+                        return;
+                    }
+                    Instant lastAct = session.lastActivityAt.get(matchPlayerId);
+                    if (lastAct != null && Duration.between(lastAct, Instant.now()).getSeconds() < HTTP_ACTIVITY_SHIELD_SECONDS) {
+                        log.info("Skipping disconnect forfeit for player {} in room {} — active over HTTP.", matchPlayerId, code);
+                        session.disconnectedPlayerIds.remove(matchPlayerId);
+                        return;
+                    }
                     matchRepository.findById(matchId).ifPresent(m -> {
                         if (m.getStatus() == MatchStatus.IN_PROGRESS) {
                             log.info("Grace period expired for player {} in room {}; forfeiting.", matchPlayerId, code);

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CricketLottie from './CricketLottie';
+import CricketNumberGraphic from './CricketNumberGraphic';
 import { Lock, X } from 'lucide-react';
 
 /**
- * Compact broadcast Delivery Reveal + mini pitch + clickable Recent Balls strip.
- * Keeps both Batter (Orange) and Bowler (Cyan) numbers unmistakable after resolution,
- * while strictly keeping opponent's pick hidden until both submit in multiplayer.
+ * Broadcast Delivery Clash Arena:
+ * - LEFT SIDE IS ALWAYS THE BATTER (status pill, locked preview, and resolved number graphic)
+ * - RIGHT SIDE IS ALWAYS THE BOWLER (status pill, locked preview, and resolved number graphic)
+ * - Hidden multiplayer selections remain strictly secret until both players submit.
  */
 export default function DeliveryReveal({
   latestDelivery,
@@ -20,6 +22,8 @@ export default function DeliveryReveal({
   submitting = false,
   myName = 'You',
   opponentName = 'Opponent',
+  battingPlayerName,
+  bowlingPlayerName,
 }) {
   const [selectedBall, setSelectedBall] = useState(null);
 
@@ -27,28 +31,42 @@ export default function DeliveryReveal({
   const runs = latestDelivery?.runsScored || 0;
   const recentSix = deliveries.slice(-6);
   const showLockedState = isMultiplayer && moveLocked;
-  const myAction = role === 'BATTING' ? 'bat' : 'bowl';
-  const oppAction = role === 'BATTING' ? 'bowl' : 'bat';
+
+  const isUserBatter = role === 'BATTING';
+  const isUserBowler = role === 'BOWLING';
+
+  const resolvedBatterName = battingPlayerName || (isUserBatter ? myName : opponentName);
+  const resolvedBowlerName = bowlingPlayerName || (isUserBowler ? myName : opponentName);
+
+  const batterLocked = isUserBatter ? moveLocked : opponentLocked;
+  const bowlerLocked = isUserBowler ? moveLocked : opponentLocked;
+
+  const myAction = isUserBatter ? 'bat' : 'bowl';
+  const oppAction = isUserBatter ? 'bowl' : 'bat';
 
   const userNumber = latestDelivery
-    ? (role === 'BATTING' ? latestDelivery.batterNumber : latestDelivery.opponentNumber)
+    ? (isUserBatter ? latestDelivery.batterNumber : latestDelivery.opponentNumber)
     : null;
   const oppNumber = latestDelivery
-    ? (role === 'BATTING' ? latestDelivery.opponentNumber : latestDelivery.batterNumber)
+    ? (isUserBatter ? latestDelivery.opponentNumber : latestDelivery.batterNumber)
     : null;
 
   const outcomeBadge = isWicket
-    ? 'bg-red-500/20 border-red-400/70 text-red-200'
+    ? 'bg-red-500/20 border-red-400/75 text-red-200'
     : runs >= 6
-      ? 'bg-[#FF7A1A]/25 border-[#FF7A1A]/70 text-[#FF9D42]'
-      : 'bg-[#00CFEA]/20 border-[#00CFEA]/60 text-[#00CFEA]';
+      ? 'bg-[#FF7A1A]/25 border-[#FF7A1A]/75 text-[#FF9D42]'
+      : 'bg-[#00CFEA]/20 border-[#00CFEA]/65 text-[#00CFEA]';
 
   return (
     <div className="glass-panel rounded-2xl p-3 sm:p-3.5 space-y-2.5 relative overflow-hidden">
       {/* Compact Header */}
       <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest">
         <span className="text-[#00CFEA]">
-          {showLockedState ? 'Delivery In Progress' : latestDelivery ? `Last Delivery · Ball #${latestDelivery.deliveryNumber}` : 'Ready For Delivery'}
+          {showLockedState
+            ? 'Delivery In Progress'
+            : latestDelivery
+              ? `Last Delivery · Ball #${latestDelivery.deliveryNumber}`
+              : 'Ready For Delivery'}
         </span>
         {isMultiplayer && (
           <span className="flex items-center gap-1.5 text-[10px] font-semibold normal-case tracking-normal text-slate-300">
@@ -58,30 +76,57 @@ export default function DeliveryReveal({
         )}
       </div>
 
-      {/* Mutual Live Turn & Choice Status Strip (Multiplayer) */}
+      {/* Mutual Live Status Strip — STRICTLY BATTER ON LEFT, BOWLER ON RIGHT */}
       {isMultiplayer && role !== 'SPECTATOR' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-bold">
-          <div className={`rounded-xl px-3 py-1.5 border flex items-center gap-2 ${
-            showLockedState
-              ? 'bg-[#00CFEA]/15 border-[#00CFEA]/55 text-[#00CFEA]'
-              : 'bg-[#FF7A1A]/15 border-[#FF7A1A]/50 text-[#FF9D42]'
-          }`}>
-            {showLockedState ? (
-              <span>✓ You locked in ({myLockedNumber ?? '•'}) to {myAction}</span>
-            ) : (
-              <span>⚡ Your turn — pick a number to {myAction}</span>
-            )}
+          {/* LEFT = ALWAYS BATTER STATUS */}
+          <div
+            data-testid="batter-status-left"
+            className={`rounded-xl px-3 py-1.5 border flex items-center justify-between gap-2 ${
+              batterLocked
+                ? 'bg-[#FF7A1A]/18 border-[#FF7A1A]/65 text-[#FF9D42]'
+                : isUserBatter
+                  ? 'bg-[#FF7A1A]/15 border-[#FF7A1A]/50 text-[#FF9D42]'
+                  : 'bg-amber-500/12 border-amber-400/45 text-amber-300 animate-pulse'
+            }`}
+          >
+            <span className="truncate">
+              {isUserBatter
+                ? moveLocked
+                  ? `✓ You locked in (${myLockedNumber ?? '•'}) to bat`
+                  : '⚡ Your turn — pick a number to bat'
+                : opponentLocked
+                  ? `🔒 ${resolvedBatterName} has chosen (bat)!`
+                  : `⏳ ${resolvedBatterName} is choosing to bat...`}
+            </span>
+            <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FF7A1A]/20 text-[#FF9D42] shrink-0">
+              Batter
+            </span>
           </div>
-          <div className={`rounded-xl px-3 py-1.5 border flex items-center gap-2 ${
-            opponentLocked
-              ? 'bg-[#00CFEA]/18 border-[#00CFEA]/65 text-[#00CFEA]'
-              : 'bg-amber-500/12 border-amber-400/45 text-amber-300 animate-pulse'
-          }`}>
-            {opponentLocked ? (
-              <span>🔒 {opponentName} has chosen ({oppAction})!</span>
-            ) : (
-              <span>⏳ {opponentName} is choosing to {oppAction}...</span>
-            )}
+
+          {/* RIGHT = ALWAYS BOWLER STATUS */}
+          <div
+            data-testid="bowler-status-right"
+            className={`rounded-xl px-3 py-1.5 border flex items-center justify-between gap-2 ${
+              bowlerLocked
+                ? 'bg-[#00CFEA]/18 border-[#00CFEA]/65 text-[#00CFEA]'
+                : isUserBowler
+                  ? 'bg-[#00CFEA]/15 border-[#00CFEA]/50 text-[#00CFEA]'
+                  : 'bg-amber-500/12 border-amber-400/45 text-amber-300 animate-pulse'
+            }`}
+          >
+            <span className="truncate">
+              {isUserBowler
+                ? moveLocked
+                  ? `✓ You locked in (${myLockedNumber ?? '•'}) to bowl`
+                  : '⚡ Your turn — pick a number to bowl'
+                : opponentLocked
+                  ? `🔒 ${resolvedBowlerName} has chosen (bowl)!`
+                  : `⏳ ${resolvedBowlerName} is choosing to bowl...`}
+            </span>
+            <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#00CFEA]/20 text-[#00CFEA] shrink-0">
+              Bowler
+            </span>
           </div>
         </div>
       )}
@@ -101,10 +146,10 @@ export default function DeliveryReveal({
         </div>
       )}
 
-      {/* Main Number Comparison Row (with compact inline pitch strip) */}
-      <div className="relative py-1">
+      {/* Main Number Comparison Arena — BATTER ALWAYS LEFT, BOWLER ALWAYS RIGHT */}
+      <div className="relative py-1.5">
         <div
-          className="hidden sm:block absolute inset-x-14 top-1/2 -translate-y-1/2 h-6 rounded-full bg-gradient-to-r from-[#FF7A1A]/12 via-[#00CFEA]/12 to-[#00CFEA]/12 border border-white/10 pointer-events-none"
+          className="hidden sm:block absolute inset-x-16 top-1/2 -translate-y-1/2 h-7 rounded-full bg-gradient-to-r from-[#FF7A1A]/14 via-white/[0.04] to-[#00CFEA]/14 border border-white/10 pointer-events-none"
           aria-hidden="true"
         />
 
@@ -115,23 +160,45 @@ export default function DeliveryReveal({
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="relative z-10 flex items-center justify-center gap-5 sm:gap-10 py-1"
+              className="relative z-10 flex items-center justify-around sm:justify-center sm:gap-12 py-1"
             >
-              <div className="text-center">
-                <div className="text-[9px] font-bold uppercase tracking-widest text-[#FF7A1A]">Your Pick</div>
-                <div className="font-scoreboard text-3xl sm:text-4xl font-extrabold text-[#FF7A1A] leading-none mt-0.5">
-                  {myLockedNumber ?? '•'}
+              {/* LEFT = ALWAYS BATTER */}
+              <div className="flex flex-col items-center">
+                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#FF7A1A] mb-1">
+                  🏏 BATTER {isUserBatter ? '(YOU)' : ''}
                 </div>
+                {isUserBatter ? (
+                  <CricketNumberGraphic number={myLockedNumber} variant="reveal" tone="batter" />
+                ) : (
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl neu-inset border-2 border-[#FF7A1A]/45 flex flex-col items-center justify-center text-[#FF9D42]">
+                    <Lock className="w-5 h-5 mb-1" />
+                    <span className="text-[9px] font-extrabold uppercase tracking-wider">
+                      {opponentLocked ? 'Locked' : 'Choosing'}
+                    </span>
+                  </div>
+                )}
               </div>
+
               <div className="flex flex-col items-center">
                 <CricketLottie name="ball" className="w-9 h-9" />
                 <span className="text-[10px] font-bold text-[#00CFEA]">Waiting for opponent...</span>
               </div>
-              <div className="text-center">
-                <div className="text-[9px] font-bold uppercase tracking-widest text-[#00CFEA]">Opponent</div>
-                <div className="w-9 h-9 mx-auto mt-0.5 rounded-xl neu-inset border border-[#00CFEA]/40 flex items-center justify-center text-[#00CFEA]">
-                  <Lock className="w-4 h-4" />
+
+              {/* RIGHT = ALWAYS BOWLER */}
+              <div className="flex flex-col items-center">
+                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#00CFEA] mb-1">
+                  ⚾ BOWLER {isUserBowler ? '(YOU)' : ''}
                 </div>
+                {isUserBowler ? (
+                  <CricketNumberGraphic number={myLockedNumber} variant="reveal" tone="bowler" />
+                ) : (
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl neu-inset border-2 border-[#00CFEA]/45 flex flex-col items-center justify-center text-[#00CFEA]">
+                    <Lock className="w-5 h-5 mb-1" />
+                    <span className="text-[9px] font-extrabold uppercase tracking-wider">
+                      {opponentLocked ? 'Locked' : 'Choosing'}
+                    </span>
+                  </div>
+                )}
               </div>
             </motion.div>
           ) : submitting ? (
@@ -140,7 +207,7 @@ export default function DeliveryReveal({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="relative z-10 flex items-center justify-center gap-3 py-2"
+              className="relative z-10 flex items-center justify-center gap-3 py-3"
             >
               <CricketLottie name="ball" className="w-9 h-9" />
               <span className="text-xs font-bold text-[#00CFEA]">Bowling delivery...</span>
@@ -152,30 +219,46 @@ export default function DeliveryReveal({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-              className="relative z-10 flex items-center justify-around sm:justify-center sm:gap-12"
+              className="relative z-10 flex items-center justify-around sm:justify-center sm:gap-10"
             >
-              <div className="text-center min-w-[68px]">
-                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#FF7A1A]">BATTER</div>
-                <div className="font-scoreboard text-4xl sm:text-5xl font-extrabold text-[#FF7A1A] leading-none">
-                  {latestDelivery.batterNumber}
+              {/* LEFT = ALWAYS BATTER NUMBER GRAPHIC */}
+              <div className="flex flex-col items-center" data-testid="reveal-batter-left">
+                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#FF7A1A] mb-1">
+                  🏏 BATTER {isUserBatter ? '· YOU' : ''}
                 </div>
+                <CricketNumberGraphic
+                  number={latestDelivery.batterNumber}
+                  variant="reveal"
+                  tone={isWicket ? 'wicket' : 'batter'}
+                />
               </div>
 
-              <div className="flex flex-col items-center gap-1">
+              {/* CENTER ANIMATED CLASH RESULT */}
+              <div className="flex flex-col items-center gap-1.5">
                 <div className="flex items-center gap-1.5">
-                  <CricketLottie name={isWicket ? 'stumps' : 'bat'} loop={false} className="w-8 h-8" />
-                  <span className="font-display font-extrabold text-sm text-white">VS</span>
+                  <CricketLottie name={isWicket ? 'stumps' : 'bat'} loop={false} className="w-9 h-9" />
+                  <span className="font-display font-black text-sm text-white">VS</span>
                 </div>
-                <span className={`px-2.5 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide ${outcomeBadge}`}>
+                <motion.span
+                  initial={{ scale: 0.7, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 18 }}
+                  className={`px-3 py-1 rounded-full border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-sm ${outcomeBadge}`}
+                >
                   {isWicket ? 'WICKET · OUT!' : `+${runs} ${runs === 1 ? 'RUN' : 'RUNS'} · NOT OUT`}
-                </span>
+                </motion.span>
               </div>
 
-              <div className="text-center min-w-[68px]">
-                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#00CFEA]">BOWLER</div>
-                <div className="font-scoreboard text-4xl sm:text-5xl font-extrabold text-[#00CFEA] leading-none">
-                  {latestDelivery.opponentNumber}
+              {/* RIGHT = ALWAYS BOWLER NUMBER GRAPHIC */}
+              <div className="flex flex-col items-center" data-testid="reveal-bowler-right">
+                <div className="text-[9px] font-extrabold uppercase tracking-widest text-[#00CFEA] mb-1">
+                  ⚾ BOWLER {isUserBowler ? '· YOU' : ''}
                 </div>
+                <CricketNumberGraphic
+                  number={latestDelivery.opponentNumber}
+                  variant="reveal"
+                  tone={isWicket ? 'wicket' : 'bowler'}
+                />
               </div>
             </motion.div>
           ) : (
@@ -183,10 +266,10 @@ export default function DeliveryReveal({
               key="idle"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="relative z-10 flex items-center justify-center gap-3 py-2 text-xs text-slate-300"
+              className="relative z-10 flex items-center justify-center gap-3 py-3 text-xs text-slate-300"
             >
               <CricketLottie name="ball" className="w-8 h-8" />
-              <span>Pick any number from <strong className="text-[#FF7A1A]">1 to 10</strong> below to start the delivery!</span>
+              <span>Pick any number graphic from <strong className="text-[#FF7A1A]">1 to 10</strong> below to launch the delivery!</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -222,15 +305,15 @@ export default function DeliveryReveal({
                   type="button"
                   onClick={() => setSelectedBall(isSelected ? null : d)}
                   aria-label={`Ball ${d.deliveryNumber}: ${d.isWicket ? 'Wicket' : `${d.runsScored} runs`}`}
-                  className={`w-7 h-7 rounded-full font-scoreboard text-xs font-bold border transition cursor-pointer ${
+                  className={`w-7 h-7 rounded-full font-scoreboard text-xs font-extrabold border transition cursor-pointer ${
                     d.isWicket
-                      ? 'bg-red-500/25 border-red-400/75 text-red-200'
+                      ? 'bg-red-600 border-red-400 text-white keep-white'
                       : d.runsScored >= 6
-                        ? 'bg-[#FF7A1A]/30 border-[#FF7A1A]/80 text-white'
+                        ? 'bg-[#FF7A1A] border-[#FF9D42] text-white keep-white'
                         : d.runsScored === 4
-                          ? 'bg-[#00CFEA]/28 border-[#00CFEA]/75 text-white'
+                          ? 'bg-[#00AFC8] border-[#00CFEA] text-white keep-white'
                           : 'bg-white/5 border-white/20 text-slate-200'
-                  } ${isSelected ? 'ring-2 ring-white scale-110' : 'hover:scale-105'}`}
+                  } ${isSelected ? 'ring-2 ring-[#00CFEA] scale-110' : 'hover:scale-105'}`}
                 >
                   {label}
                 </button>

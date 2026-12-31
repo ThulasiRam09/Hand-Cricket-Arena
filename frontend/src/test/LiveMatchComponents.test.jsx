@@ -6,6 +6,7 @@ import DeliveryReveal from '../components/DeliveryReveal';
 import AuthChoiceModal from '../components/AuthChoiceModal';
 import LastBallBanner from '../components/LastBallBanner';
 import MilestoneCelebration from '../components/MilestoneCelebration';
+import WicketCelebration from '../components/WicketCelebration';
 import OverCompletionAnimation from '../components/OverCompletionAnimation';
 
 vi.mock('../context/AuthContext', () => ({
@@ -138,6 +139,54 @@ describe('Live Match Broadcast Components', () => {
     const ms100 = { inningsNumber: 1, matchPlayerId: 10, playerName: 'Thulasi', milestoneRuns: 100, tier: 'CENTURY', ballsAtMilestone: 20 };
     rerender(<MilestoneCelebration milestone={ms100} matchId={1} />);
     expect(await screen.findByText('CENTURY!')).toBeInTheDocument();
+  });
+
+  it('DeliveryReveal keeps Batter status on left and Bowler status on right when user is bowling', () => {
+    render(
+      <DeliveryReveal
+        latestDelivery={null}
+        deliveries={[]}
+        role="BOWLING"
+        isMultiplayer
+        moveLocked={false}
+        opponentLocked
+        myName="Bumrah"
+        opponentName="Virat"
+      />
+    );
+    expect(screen.getByTestId('batter-status-left')).toHaveTextContent(/Virat has chosen \(bat\)!/i);
+    expect(screen.getByTestId('bowler-status-right')).toHaveTextContent(/Your turn — pick a number to bowl/i);
+  });
+
+  it('WicketCelebration triggers animated shattered stumps & matched number once per wicket delivery', async () => {
+    const wicketDel = { deliveryNumber: 4, batterNumber: 6, opponentNumber: 6, runsScored: 0, isWicket: true, commentary: 'Clean bowled!' };
+    const { rerender } = render(
+      <WicketCelebration
+        delivery={wicketDel}
+        matchId={77}
+        inningsNumber={1}
+        batterName="Rohit"
+        bowlerName="Starc"
+      />
+    );
+    expect(screen.getByText('WICKET! OUT!')).toBeInTheDocument();
+    expect(screen.getAllByText('MATCHED!').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close wicket overlay' }));
+    await waitFor(() => {
+      expect(screen.queryByText('WICKET! OUT!')).not.toBeInTheDocument();
+    });
+
+    rerender(
+      <WicketCelebration
+        delivery={{ ...wicketDel }}
+        matchId={77}
+        inningsNumber={1}
+        batterName="Rohit"
+        bowlerName="Starc"
+      />
+    );
+    expect(screen.queryByText('WICKET! OUT!')).not.toBeInTheDocument();
   });
 
   it('OverCompletionAnimation shows over number, runs, wickets, and 6 ball chips', () => {

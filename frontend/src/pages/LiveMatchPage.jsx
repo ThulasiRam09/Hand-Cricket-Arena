@@ -13,6 +13,7 @@ import Keypad from '../components/Keypad';
 import CommentaryFeed from '../components/CommentaryFeed';
 import LastBallBanner from '../components/LastBallBanner';
 import MilestoneCelebration from '../components/MilestoneCelebration';
+import WicketCelebration from '../components/WicketCelebration';
 import OverCompletionAnimation from '../components/OverCompletionAnimation';
 import EmojiBar from '../components/EmojiBar';
 import FloatingEmojiOverlay from '../components/FloatingEmojiOverlay';
@@ -667,7 +668,7 @@ export default function LiveMatchPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start">
           {/* LEFT 8 COLS: Scoreboard -> Delivery Reveal (with Last 6 balls) -> 1–10 Keypad */}
           <div className="lg:col-span-8 space-y-2.5">
-            <Scoreboard matchState={match} disconnectedPlayerIds={disconnectedIds} />
+            <Scoreboard matchState={match} disconnectedPlayerIds={disconnectedIds} myPlayerId={myPlayerId} />
 
             <DeliveryReveal
               latestDelivery={latestDelivery}
@@ -681,6 +682,8 @@ export default function LiveMatchPage() {
               submitting={submitting}
               myName={myPlayer?.playerName || myDisplayName}
               opponentName={oppPlayer?.playerName || 'Opponent'}
+              battingPlayerName={currentInnings?.battingPlayerName}
+              bowlingPlayerName={currentInnings?.bowlingPlayerName}
             />
 
             {isSpectator && (
@@ -795,6 +798,14 @@ export default function LiveMatchPage() {
       <audio ref={voice.remoteAudioRef} autoPlay playsInline className="hidden" />
 
       <FloatingEmojiOverlay reactions={activeReactions} />
+      <WicketCelebration
+        delivery={deliveryKey > 0 ? latestDelivery : null}
+        matchId={match?.id}
+        inningsNumber={match?.currentInnings || 1}
+        batterName={currentInnings?.battingPlayerName || 'Batter'}
+        bowlerName={currentInnings?.bowlingPlayerName || 'Bowler'}
+        scoreText={currentScoreDesc}
+      />
       <MilestoneCelebration milestone={latestMilestone} matchId={match?.id} />
       <OverCompletionAnimation overSummary={completedOver} onDismiss={() => setCompletedOver(null)} />
       <ExitMatchModal
