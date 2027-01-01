@@ -1,0 +1,88 @@
+/* ── Responsive Gaming Hub Grid (Desktop 12 / Tablet 8 / Mobile 4) ── */
+@media (max-width: 1199px) {
+  .arena-hub-container {
+    padding: 1rem 1rem 2.5rem;
+  }
+  .arena-grid,
+  .hub-section-row {
+    gap: 1rem;
+  }
+  .hub-pitch-arena {
+    padding: 1.15rem 1.25rem;
+  }
+}
+
+/* Tablet: 8-column grid */
+@media (max-width: 1023px) {
+  .arena-grid,
+  .hub-section-row {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .hub-arena-main,
+  .hub-arena-centre,
+  .hub-recent-col,
+  .hub-leaderboard-col {
+    grid-column: span 8;
+  }
+  .hub-mode-card {
+    grid-column: span 4;
+  }
+  .hub-stat-item {
+    grid-column: span 4;
+  }
+  .hub-steps-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hub-nav-link-active::after {
+    display: none;
+  }
+}
+
+/* Mobile: 4-column grid */
+@media (max-width: 639px) {
+  .arena-hub-container {
+    padding: 0.85rem 0.8rem 2.25rem;
+  }
+  .arena-grid,
+  .hub-section-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+  .hub-arena-main,
+  .hub-arena-centre,
+  .hub-mode-card,
+  .hub-recent-col,
+  .hub-leaderboard-col {
+    grid-column: span 4;
+  }
+  .hub-stat-item {
+    grid-column: span 2;
+  }
+  .hub-welcome-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.9rem 1rem;
+  }
+  .hub-pitch-arena {
+    min-height: auto;
+    padding: 1.05rem;
+  }
+  .hub-battle-card {
+    padding: 1.15rem;
+  }
+  .hub-steps-grid {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+  .hub-step-item {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+  .hub-match-row {
+    flex-wrap: wrap;
+  }
+  .hub-stat-value {
+    font-size: 1.8rem;
+  }
+}

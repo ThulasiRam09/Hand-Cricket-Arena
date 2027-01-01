@@ -1,0 +1,63 @@
+/* ── Fast Gaming Micro-Interactions (150–250ms, reduced-motion safe) ── */
+@keyframes hubPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.92); }
+}
+
+@keyframes hubShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes hubScoreIn {
+  0% { opacity: 0.3; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.hub-pulse-dot {
+  animation: hubPulse 1.8s ease-in-out infinite;
+}
+
+.hub-score-transition {
+  animation: hubScoreIn 220ms ease-out both;
+}
+
+.hub-btn-press {
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+}
+
+.hub-btn-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hub-skeleton {
+  border-radius: 0.65rem;
+  background: linear-gradient(
+    90deg,
+    var(--hub-surface) 25%,
+    var(--hub-surface-elevated) 50%,
+    var(--hub-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: hubShimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-pulse-dot,
+  .hub-score-transition,
+  .hub-skeleton {
+    animation: none;
+  }
+  .hub-battle-card,
+  .hub-stat-card,
+  .hub-match-row,
+  .hub-btn-press {
+    transition: none;
+  }
+}
+
+html.reduce-motion .hub-pulse-dot,
+html.reduce-motion .hub-score-transition,
+html.reduce-motion .hub-skeleton {
+  animation: none;
+}

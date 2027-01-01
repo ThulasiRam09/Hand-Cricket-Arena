@@ -1,0 +1,62 @@
+/* ── Asymmetric 12-Column Gaming Hub Layout Grid ── */
+.arena-hub-container {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 1.15rem 1.25rem 3rem;
+  overflow-x: clip;
+}
+
+.arena-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.15rem;
+  align-items: stretch;
+}
+
+.arena-section-block {
+  grid-column: 1 / -1;
+}
+
+.hub-welcome-col {
+  grid-column: 1 / -1;
+}
+
+.hub-arena-main {
+  grid-column: span 8;
+}
+
+.hub-arena-centre {
+  grid-column: span 4;
+}
+
+.hub-mode-card {
+  grid-column: span 6;
+}
+
+.hub-stat-item {
+  grid-column: span 3;
+}
+
+.hub-recent-col {
+  grid-column: span 7;
+}
+
+.hub-leaderboard-col {
+  grid-column: span 5;
+}
+
+.hub-tutorial-col {
+  grid-column: 1 / -1;
+}
+
+.hub-analytics-col {
+  grid-column: 1 / -1;
+}
+
+.hub-section-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.15rem;
+  align-items: stretch;
+}

@@ -1,0 +1,58 @@
+/* ── HandCricket Arena: Immersive Cricket Gaming Hub Design Tokens ── */
+:root {
+  --hub-bg-base: #0D171C;
+  --hub-bg-secondary: #13232C;
+  --hub-surface: #172630;
+  --hub-surface-elevated: #1D303A;
+  --hub-cyan: #00C8D8;
+  --hub-cyan-glow: #00B9C7;
+  --hub-cyan-soft: rgba(0, 200, 216, 0.14);
+  --hub-orange: #FF8A1D;
+  --hub-orange-deep: #F05A00;
+  --hub-orange-soft: rgba(255, 138, 29, 0.14);
+  --hub-yellow: #FFC247;
+  --hub-text-primary: #F7F9FC;
+  --hub-text-secondary: #A9BAC3;
+  --hub-text-muted: #7C929E;
+  --hub-border: #29404B;
+  --hub-border-strong: rgba(0, 200, 216, 0.42);
+  --hub-border-orange: rgba(255, 138, 29, 0.45);
+  --hub-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  --hub-shadow-lift: 0 18px 42px rgba(0, 0, 0, 0.48);
+  --hub-nav-bg: rgba(13, 23, 28, 0.88);
+  --hub-pitch-line: rgba(169, 186, 195, 0.14);
+  --hub-win: #00C8D8;
+  --hub-loss: #EF4444;
+  --hub-tie: #FFC247;
+  --hub-silver: #CBD5E1;
+  --hub-bronze: #FF8A1D;
+}
+
+html.light {
+  --hub-bg-base: #F2F6FA;
+  --hub-bg-secondary: #E8EFF5;
+  --hub-surface: #FFFFFF;
+  --hub-surface-elevated: #F8FAFC;
+  --hub-cyan: #007C94;
+  --hub-cyan-glow: #0098B5;
+  --hub-cyan-soft: rgba(0, 124, 148, 0.10);
+  --hub-orange: #D94E00;
+  --hub-orange-deep: #B84200;
+  --hub-orange-soft: rgba(217, 78, 0, 0.10);
+  --hub-yellow: #B45309;
+  --hub-text-primary: #17212B;
+  --hub-text-secondary: #4B5B6B;
+  --hub-text-muted: #64748B;
+  --hub-border: rgba(15, 23, 42, 0.12);
+  --hub-border-strong: rgba(0, 124, 148, 0.36);
+  --hub-border-orange: rgba(217, 78, 0, 0.36);
+  --hub-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+  --hub-shadow-lift: 0 16px 34px rgba(15, 23, 42, 0.11);
+  --hub-nav-bg: rgba(255, 255, 255, 0.92);
+  --hub-pitch-line: rgba(15, 23, 42, 0.08);
+  --hub-win: #007C94;
+  --hub-loss: #B91C1C;
+  --hub-tie: #B45309;
+  --hub-silver: #64748B;
+  --hub-bronze: #C2410C;
+}
